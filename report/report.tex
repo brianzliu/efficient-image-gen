@@ -29,7 +29,7 @@
 
 
 \begin{abstract}
-    Diffusion models can generate high quality images from text prompts, but running them on personal devices can be difficult because of their substantial memory and computational demands. Even when a model fits, generating each image can take a long time. These delays can add up as users refine their prompts. In this project, we aim to speed up image generation on Apple Silicon while preserving image quality and staying within its memory budget. As preliminary experiments, we implemented several training-free acceleration methods for a 4-bit FLUX.2 Klein model in MLX: feature reuse with fixed intervals, TaylorSeer prediction, and SpeCa-style verification, along with alternative ODE samplers and guidance policies that skip the unconditional branch on some steps. We compared each configuration on a small set of prompts by measuring latency, transformer passes, and peak memory, and by comparing each image with a 50-step reference. In these runs, TaylorSeer produced images closer to the reference than reducing the step count at the same cost. Next, we plan to expand the prompt set and study when verification is worth its extra cost. Building on these findings, we may then develop our own acceleration method.
+    Local text-to-image generation can be slow even when the model fits in memory. We benchmarked training-free methods for FLUX.2 Klein Base 4B in MLX on an Apple M1 Pro. With 4-bit quantized weights, Taylor feature forecasting used 17 full denoising steps across 50 scheduler updates and achieved speedups of $2.68\times$ and $2.88\times$ in two benchmark runs. At comparable latency, it produced images closer to the 50-step reference than a 17-step Euler run. We also compared spectral feature forecasting, calibrated timestep placement, and velocity forecasting. In a separate BF16 experiment, Taylor forecasting with layer streaming achieved a $2.90\times$ speedup and cut peak MLX allocation from 10.77 to 1.95 GB relative to the resident BF16 reference. Next quarter, we will tune a fixed refresh interval, then test whether an adaptive policy improves on it. We will also evaluate a checkpoint whose image quality benefits from a longer denoising schedule.
 \end{abstract}
 
 \begin{center}
@@ -46,7 +46,9 @@ Code: \url{https://github.com/brianzliu/efficient-image-gen}
 Image generation often revolves around repeatedly adjusting a prompt and checking the output until the image matches what the user has in mind. Diffusion models can generate high quality images from these prompts by gradually transforming random noise into an image, relying on the prompt to guide each denoising step \citep{rombach2021highresolution}. Cloud services can provide the hardware for users to run these models, but running them locally allows users to experiment on devices they already own. However, the substantial computational and memory demands of large diffusion models can make running them on personal devices impractical \citep{zhao2024mobilediffusioninstanttexttoimagegeneration}.
 Even when a model fits in memory, generating each image can also take a considerable amount of time \citep{li2025svdquantabsorbingoutlierslowrank}, and this extra time adds up as users refine their prompts. In this project, we aim to develop and evaluate an algorithm that speeds up image generation on Apple Silicon while preserving image quality and staying within its memory budget.
 
-To understand where existing methods help and where they fall short, we experimented with several training-free techniques that change the sampling loop of a 4-bit FLUX.2 Klein model running in MLX. Feature reuse methods skip parts of the transformer's computation by reusing or predicting intermediate features from earlier steps. Higher-order samplers change how each model prediction is used to update the image. Guidance policies decide on which steps to run the unconditional branch of classifier-free guidance. Each sampler and guidance policy uses at most one model evaluation per branch per step, so they can be combined with any of the feature reuse methods. As a next step, we plan to build on what these experiments reveal to potentially develop our own acceleration method.
+To understand where existing methods help and where they fall short, we experimented with several training-free techniques for FLUX.2 Klein Base 4B running in MLX. The main benchmark measures generation time and image quality using the same checkpoint with 4-bit quantized weights (Q4) for the reference and accelerated runs.
+
+Feature reuse methods skip parts of the transformer's computation by reusing or predicting intermediate features from earlier steps. Higher-order samplers change how each model prediction is used to update the image. Classifier-free guidance normally runs the model twice per denoising step, once with the text prompt and once without it. We tested whether skipping the second pass on selected steps could speed up generation. We also tested how weight formats and layer streaming affect memory use and the practicality of each configuration.
 
 \subsection{Related Work}
 \label{sec:related}
@@ -67,21 +69,24 @@ SVDQuant addresses this problem by using a high-precision, low-rank component to
 Diffusion transformers have to run expensive forward passes at each sampling step, even though some features only change slightly between steps \citep{selvaraju2024forafastforwardcachingdiffusion}. Feature caching, which works by saving these intermediate features and reusing them at later steps, can avoid repeating parts of this expensive computation. However, reusing the same features can become less accurate as they change from step to step. TaylorSeer addresses this by using a Taylor expansion to predict how features may change based on their values at previous steps \citep{Liu_2025_ICCV}. Building on this, SpeCa uses TaylorSeer to predict features and adds an error check to decide when forecasted features can be used and when they need to be recomputed through a complete forward pass
 \citep{Liu_2025}.  Errors for predicted features can  affect image quality. For SpeCa specifically, using stricter verification checks can reduce these errors but requires more complete forward passes, which limits the speedup.
 
-\textbf{Classifier-free guidance}
-Classifier-free guidance improves how closely generated images follow the prompt by running the model twice at each sampling step, once with the prompt and once without it, and then moving the prediction further toward the prompt \citep{ho2022classifierfreediffusionguidance}. Because of this second unconditional pass, guidance roughly doubles the cost of each step. However, guidance does not need to be applied at every step. Applying it only within a limited range of noise levels can improve image quality and diversity, since guidance at high noise levels can be harmful and guidance at low noise levels has little effect \citep{kynkaanniemi2024applyingguidancelimitedinterval}. Adaptive guidance instead turns guidance off once the conditional and unconditional predictions become highly similar, which reduces the number of model evaluations without training \citep{castillo2023adaptiveguidancetrainingfreeacceleration}.
+\textbf{Classifier-free guidance (CFG).}
+CFG strengthens the influence of the prompt by amplifying the difference between the prompted and empty-prompt predictions. Both predictions come from the generative model itself, so the method needs no separate classifier \citep{ho2022classifierfreediffusionguidance}.
 
-\textbf{Speculative techniques} Speculative techniques can speed up generation by cheaply predicting a few steps ahead, and then using the target model to verify these predictions \citep{pmlr-v202-leviathan23a}. DFlash is one such example, using a diffusion model to predict several tokens at once, which is then verified by an autoregressive language model \citep{chen2026dflashblockdiffusionflash}. Similar ideas have also been applied to image generation. For autoregressive image models, speculative Jacobi decoding predicts multiple image tokens at once using the  target model through Jacobi updates, and then verifies these predictions with the same model \citep{teng2025acceleratingautoregressivetexttoimagegeneration}. Speculative sampling has also been explored for diffusion models, which is based on using less expensive computations to propose a few sampling steps ahead and checking them with the target model
-\citep{debortoli2025accelerateddiffusionmodelsspeculative}.
+For FLUX.2 Klein Base 4B, the official sampler combines those two predictions at inference time. Black Forest Labs' example uses guidance scale 4.0 and 50 denoising steps \citep{bfl2026kleinbase4b,bfl2026flux2inference}. CFG is optional. At scale 1.0 the combination reduces to the prompted prediction, so the sampler can skip the empty-prompt pass and still generate from the text. The separately released distilled Klein 4B checkpoint was trained to reproduce guided behavior in a single prediction per step. Its official example uses four steps and scale 1.0 \citep{bfl2026klein4b,bfl2026flux2inference}.
+
+For Klein Base, full CFG uses two transformer evaluations at each denoising step. Limited-interval guidance runs the extra pass only within a chosen range of noise levels \citep{kynkaanniemi2024applyingguidancelimitedinterval}. Adaptive guidance drops the extra pass once the two predictions become sufficiently similar \citep{castillo2023adaptiveguidancetrainingfreeacceleration}. Both approaches change the denoising update on the steps where the extra pass is skipped.
+
+\textbf{Speculative techniques} Speculative techniques can speed up generation by cheaply predicting a few steps ahead, and then using the target model to verify these predictions \citep{pmlr-v202-leviathan23a}. DFlash is one such example, using a diffusion model to predict several tokens at once, which is then verified by an autoregressive language model \citep{chen2026dflashblockdiffusionflash}. Similar ideas have also been applied to image generation. For autoregressive image models, speculative Jacobi decoding predicts multiple image tokens at once using the  target model through Jacobi updates, and then verifies these predictions with the same model \citep{teng2025acceleratingautoregressivetexttoimagegeneration}. For stochastic diffusion samplers, speculative sampling uses cheaper computations to draft several denoising steps and verifies the proposed steps against the target model \citep{debortoli2025accelerateddiffusionmodelsspeculative}.
 
 
 \subsection{Data}
-Our preliminary experiments use a small set of five text prompts, listed below:
+The main benchmarks use the following five text prompts.
 
 \begin{enumerate}
     \item A red fox sitting beside a blue ceramic mug on a wooden table, soft morning light through a window, detailed fur, realistic photography, no text.
     \item Three stacked books on a desk: a green book on the bottom, a yellow book in the middle, and a red book on top, with a small potted cactus to the left of the stack, studio lighting.
-    \item A crowded night market seen from above, dozens of people between glowing food stalls, strings of lanterns, wet pavement reflections, highly detailed.
     \item A vintage wooden shop sign that reads "OPEN DAILY" in bold white letters, mounted on a brick wall, daylight, sharp focus.
+    \item A crowded night market seen from above, dozens of people between glowing food stalls, strings of lanterns, wet pavement reflections, highly detailed.
     \item A close-up of two hands tying a red ribbon around a small gift box, natural window light, shallow depth of field.
 \end{enumerate}
 
@@ -91,86 +96,164 @@ These prompts are being used to benchmark some of the acceleration techniques li
 
 \section{Methods}
 
+\subsection{Benchmark and measurements}
+
+We ran the main benchmark on an Apple M1 Pro with 16 GB of unified memory. We used MFLUX 0.24.0 and MLX 0.32.4, with FP16 transformer computation and 512 $\times$ 512 images. We held CFG at scale 3.5 so that the reference and accelerated runs used the same guidance setting. Each configuration generated one image per prompt at seed 42. The 50-step Euler run with no reuse, \texttt{full-50}, served as the reference for both speedup and image similarity. The \texttt{full-17} baseline used 17 Euler updates and evaluated the full transformer at each update.
+
+We distinguish scheduler updates, full steps, and transformer passes. Each scheduler update changes the image latent. At a full step, the transformer runs on each active guidance branch. Standard CFG uses both branches, so 17 full steps require 34 transformer passes. We count partial verification passes and rejected forecasts separately. Warm generation time covers prompt encoding, denoising, and decoding. Model loading, saving images, and offline scoring are excluded from the resident-weight timings. Peak MLX allocation describes memory allocated by MLX during generation.
+
+LPIPS measures perceptual distance from the reference image for the same prompt and seed, with lower values indicating closer agreement \citep{zhang2018lpips}. ImageReward estimates preference from the prompt and generated image, with higher values indicating a stronger predicted preference \citep{xu2023imagereward}. We report the two scores separately because reference similarity and predicted preference can disagree.
+
+\subsection{Taylor forecasting and refresh intervals}
+
+A refresh runs the full transformer and stores the newly computed intermediate features. The refresh interval is the number of scheduler steps between consecutive refreshes. On the intervening steps, \texttt{fixed-3} reuses the last computed residuals. Our first-order TaylorSeer implementation extrapolates changes from the two most recent full steps \citep{Liu_2025_ICCV}. It reuses the first set of features until a second full step provides enough history to estimate a slope. The scheduler updates the image latent at every step using the model output produced with the computed or forecasted features.
+
+With a fixed interval of three, \texttt{taylor-3} refreshes on scheduler steps 1, 4, 7, and so on. In a 50-step schedule, this gives 17 full steps and 33 steps that use cached or forecasted features.
+
+Our SpeCa-style variants check selected forecasts with the final transformer block and rerun the step in full when the error exceeds a threshold \citep{Liu_2025}. We varied the starting threshold and its decay, and tested the same policy with the check disabled. We also tried damped second-order Taylor forecasting. It estimates a curvature term from three full steps and scales that term with a tunable weight. This adds one set of cached features per segment and guidance branch while keeping the refresh schedule fixed.
+
+\subsection{Other forecasting, sampling, and guidance methods}
+
+Spectrum forecasts last-block image features by fitting a degree-four Chebyshev polynomial with ridge regularization. Our implementation warms up with five full steps, then increases the interval between refreshes \citep{han2026spectrum}. Velocity Decomposition and Estimation (VDE) forecasts the CFG-combined velocity. It decomposes velocity into components parallel and orthogonal to the latent and uses the current latent and two recent full evaluations to estimate a velocity for the Euler update \citep{tan2026vde}. We used seven warmup steps, periodic refreshes, and a full final step for \texttt{vde-4}.
+
+SharpEuler uses Euler integration on a different timestep grid. We estimated where the guided model velocity changes most rapidly using three separate calibration prompts, then used the resulting grid for 17-step inference \citep{gupta2026sharpeuler}. Calibration time is outside the timed generation window. We also implemented flow-matching versions of DPM-Solver++ 2M, a second-order multistep sampler, and UniPC, a predictor--corrector that reuses model evaluations \citep{lu2022dpmsolverpp,zhao2023unipc}.
+
+Limited-interval guidance uses the unconditional branch only in a set range of noise levels \citep{kynkaanniemi2024applyingguidancelimitedinterval}. Adaptive guidance uses both branches until the cosine similarity of their predictions reaches a threshold. Subsequent updates use the conditional prediction alone \citep{castillo2023adaptiveguidancetrainingfreeacceleration}.
+
+\subsection{Additional caching and memory experiments}
+
+We calibrated a TeaCache variant that refreshes when a running estimate of the change in timestep-modulated inputs crosses a threshold \citep{liu2025teacache}. Our RA-CFGCache adaptation used an offline calibration of the estimated guided error to set the refresh schedule, which we tested with both feature reuse and Taylor forecasting \citep{liu2026racfgcache}. Our ToMA implementation merged image tokens in single-stream transformer blocks and restored them after block computation \citep{lu2025toma}.
+
+Layer streaming loads weights block by block and prefetches the next block while the current one computes. We compared BF16 and weight-only 8-bit and 4-bit formats, including an SVDQuant-inspired variant with a 16-bit low-rank component \citep{li2025svdquantabsorbingoutlierslowrank}. The streamed runs include weight reads during generation.
+
 \section{Results}
 
-\subsection{Initial feature-reuse pilot}
+\subsection{Sampling and feature reuse}
 
-Our initial pilot compared eight configurations of Q4 FLUX.2 Klein Base 4B on an Apple M1 Pro with 16 GB of unified memory. We generated 40 images using the five prompts in the Data section, seed 42, and one run per configuration and prompt. All configurations used 512 $\times$ 512 images, guidance 3.5, FP16 transformer computation, and Euler sampling in MFLUX 0.24.0 and MLX 0.32.4. The 50-step run without feature reuse, \texttt{full-50}, served as the image reference.
+Table~\ref{tab:q4-results} combines 11 configurations from two benchmark runs. The reuse and verification run tested fixed reuse and SpeCa-style verification. The forecasting and sampling run tested Spectrum, SharpEuler, and VDE \citep[slides 7--11]{takamoto2026week9}. We timed the 50-step reference, the 17-step baseline, and Taylor forecasting in both runs using the same five prompts and seed 42. Image hashes matched for all 15 outputs from the three shared configurations.
 
-Table~\ref{tab:pilot-results} summarizes the results. Generation time includes prompt encoding, denoising, and decoding with model weights already loaded. It excludes model loading, saving images, and offline quality scoring. LPIPS measures perceptual distance from the matching reference image, so lower values indicate closer agreement. ImageReward is a learned preference score, with higher values indicating a stronger predicted preference. Neither metric establishes human preference or correct counting, lettering, or anatomy.
-
-\begin{table}[p]
+\begin{table}[!htbp]
 \centering
 \small
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrrrr}
-\hline
-Configuration & Full steps & Time (s) & Speedup & LPIPS & ImageReward \\
-\hline
-\texttt{full-50}       & 50.0 & 316.6 & $1.00\times$ & 0.000 & 1.453 \\
-\texttt{full-17}       & 17.0 & 118.0 & $2.68\times$ & 0.136 & 1.246 \\
-\texttt{fixed-3}       & 17.0 & 119.7 & $2.64\times$ & 0.104 & 1.334 \\
-\texttt{taylor-3}      & 17.0 & 118.4 & $2.68\times$ & 0.048 & 1.438 \\
-\texttt{speca-0.1-0.5} & 19.6 & 141.4 & $2.24\times$ & 0.035 & 1.425 \\
-\texttt{speca-0.3-0.5} & 13.0 & 100.3 & $3.16\times$ & 0.113 & 1.411 \\
-\texttt{speca-0.3-1.0} & 11.4 &  91.1 & $3.47\times$ & 0.118 & 1.412 \\
-\texttt{speca-nocheck} &  8.0 &  58.7 & $5.39\times$ & 0.256 & 1.295 \\
-\hline
+\toprule
+& & \multicolumn{2}{c}{Time (s/image) / speedup} & & \\
+\cmidrule(lr){3-4}
+Configuration & Updates / full steps & \shortstack[r]{Reuse and\\verification} & \shortstack[r]{Forecasting\\and sampling} & LPIPS & ImageReward \\
+\midrule
+\texttt{full-50}       & 50 / 50   & 316.6 / $1.00\times$ & 318.3 / $1.00\times$ & 0.000 & 1.453 \\
+\texttt{full-17}       & 17 / 17   & 118.0 / $2.68\times$ & 109.9 / $2.90\times$ & 0.136 & 1.246 \\
+\texttt{fixed-3}       & 50 / 17   & 119.7 / $2.64\times$ & \textemdash          & 0.104 & 1.334 \\
+\texttt{taylor-3}      & 50 / 17   & 118.4 / $2.68\times$ & 110.5 / $2.88\times$ & 0.048 & 1.438 \\
+\texttt{spectrum}      & 50 / 17   & \textemdash          & 110.5 / $2.88\times$ & 0.128 & 1.383 \\
+\texttt{sharpeuler-17} & 17 / 17   & \textemdash          & 110.4 / $2.88\times$ & 0.259 & 1.166 \\
+\texttt{vde-4}         & 50 / 18   & \textemdash          & 116.7 / $2.73\times$ & 0.123 & 1.457 \\
+\texttt{speca-0.1-0.5} & 50 / 19.6 & 141.4 / $2.24\times$ & \textemdash          & 0.035 & 1.425 \\
+\texttt{speca-0.3-0.5} & 50 / 13   & 100.3 / $3.16\times$ & \textemdash          & 0.113 & 1.411 \\
+\texttt{speca-0.3-1.0} & 50 / 11.4 &  91.1 / $3.47\times$ & \textemdash          & 0.118 & 1.412 \\
+\texttt{speca-nocheck} & 50 / 8    &  58.7 / $5.39\times$ & \textemdash          & 0.256 & 1.295 \\
+\bottomrule
 \end{tabular}
-\caption{Initial pilot results, averaged over five prompts at seed 42. Speedup is the ratio of mean reference time to mean configuration time. Full steps count complete transformer evaluations per branch. All configurations retain 50 scheduler updates except \texttt{full-17}, which uses 17.}
-\label{tab:pilot-results}
+\caption{Generation speed and image quality on the M1 Pro, averaged over five prompts at seed 42. Each timing column shows one benchmark run. Speedups use the \texttt{full-50} time from the same run. A dash means the configuration was timed in the other run. Quality scores use the matching \texttt{full-50} reference images, which were identical in the two runs.}
+\label{tab:q4-results}
 \end{table}
 
-\begin{figure}[p]
+\begin{figure}[tbp]
 \centering
-\parbox{\linewidth}{\textbf{Sample outputs.}
-Figure~\ref{fig:pilot-samples} shows two prompts from the pilot under the reference, reduced-step, Taylor, and verification-disabled configurations. The fox scene retains a similar overall arrangement across these examples, while the hands and ribbon show more visible changes in geometry. These examples illustrate differences between outputs; they are not a blinded preference evaluation.}
-\par\vspace{8pt}
-
 \setlength{\tabcolsep}{2pt}
-\begin{tabular}{@{}cccc@{}}
-\footnotesize\texttt{full-50} & \footnotesize\texttt{full-17} & \footnotesize\texttt{taylor-3} & \footnotesize\texttt{speca-nocheck} \\
-\multicolumn{4}{c}{\small Fox and mug} \\[2pt]
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-full-50.png} &
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-full-17.png} &
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-taylor-3.png} &
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-speca-nocheck.png} \\[4pt]
-\multicolumn{4}{c}{\small Hands tying a ribbon} \\[2pt]
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-full-50.png} &
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-full-17.png} &
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-taylor-3.png} &
-\includegraphics[width=0.24\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-speca-nocheck.png} \\[4pt]
+\begin{tabular}{@{}ccccc@{}}
+\footnotesize\texttt{full-50} & \footnotesize\texttt{full-17} & \footnotesize\texttt{taylor-3} & \footnotesize\texttt{vde-4} & \footnotesize\texttt{speca-nocheck} \\[4pt]
+\multicolumn{5}{c}{\small Fox and mug} \\[2pt]
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-full-50.png} &
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-full-17.png} &
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-taylor-3.png} &
+\includegraphics[width=0.192\linewidth]{figure/q4-fox-vde-4.png} &
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p0-s42-speca-nocheck.png} \\[4pt]
+\multicolumn{5}{c}{\small Hands tying a ribbon} \\[2pt]
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-full-50.png} &
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-full-17.png} &
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-taylor-3.png} &
+\includegraphics[width=0.192\linewidth]{figure/q4-hands-vde-4.png} &
+\includegraphics[width=0.192\linewidth]{../reports/klein-ablation-pilot/images/r0-p4-s42-speca-nocheck.png} \\[4pt]
 \end{tabular}
-\caption{Sample images from the initial pilot, all generated at 512 $\times$ 512 with seed 42. Columns show the 50-step reference, 17-step baseline, Taylor feature forecasting, and adaptive reuse with verification disabled. Rows correspond to the fox-and-mug and hands-and-ribbon prompts listed in the Data section. Images are displayed without cropping or retouching.}
-\label{fig:pilot-samples}
+\caption{Benchmark outputs for two prompts at 512 $\times$ 512 and seed 42. The columns compare the reference, reduced-step Euler, Taylor feature forecasting, VDE, and adaptive reuse with verification disabled.}
+\label{fig:q4-samples}
 \end{figure}
 
-\textbf{Forecasting at a fixed computation budget.}
-The reduced-step, fixed-reuse, and Taylor configurations each used 17 full steps and took approximately the same time. Taylor forecasting produced images closer to the reference, with mean LPIPS 0.048 compared with 0.136 for reduced-step sampling and 0.104 for fixed reuse. Its ImageReward score was also higher than those of the other two configurations. Relative to \texttt{full-50}, Taylor reduced mean generation time from 316.6 to 118.4 seconds, a $2.68\times$ speedup. Its ImageReward of 1.438 was close to the reference's 1.453, but we did not specify a quality tolerance or test statistical equivalence. These results support Taylor forecasting as a starting point for further experiments, without establishing lossless acceleration.
+\textbf{Forecasting and timestep placement.}
+Taylor forecasting matched the latency of reduced-step Euler in both benchmark runs and reduced mean LPIPS from 0.136 to 0.048. Fixed reuse and Spectrum also used 17 full steps and gave LPIPS of 0.104 and 0.128, respectively. SharpEuler used the same 17-step budget as reduced-step Euler and produced greater reference distance in our setup. VDE used one more full step and had the highest mean ImageReward at 1.457, close to the reference's 1.453. Figure~\ref{fig:q4-samples} shows that the fox scene retains a similar overall arrangement across the selected configurations, while the hand and ribbon geometry varies more visibly. Figure~\ref{fig:q4-tradeoffs} compares speedup, LPIPS, and ImageReward for all 11 configurations.
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\linewidth]{../reports/klein-ablation-pilot/tradeoffs.png}
-\caption{Generation latency and quality metrics from the initial pilot. Reference similarity and automated quality scores describe different aspects of the outputs and should be interpreted separately.}
-\label{fig:pilot-tradeoffs}
+\includegraphics[width=\linewidth]{figure/q4-tradeoffs.pdf}
+\caption{Speed and quality across 11 configurations, averaged over five prompts at seed 42. The two speedup markers for \texttt{full-17} and \texttt{taylor-3} come from the reuse and verification run and the forecasting and sampling run (Table~\ref{tab:q4-results}). Each speedup uses the \texttt{full-50} time from the same run. The two reference speedups coincide at $1\times$. The repeated configurations produced identical images, so each has one marker per quality metric.}
+\label{fig:q4-tradeoffs}
 \end{figure}
 
 \textbf{Verification cost and reference similarity.}
 
-The stricter adaptive configuration, \texttt{speca-0.1-0.5}, achieved a lower LPIPS of 0.035 but took 141.4 seconds, about 19\% longer than Taylor. Increasing the starting threshold to 0.3 reduced mean time to 100.3 seconds while increasing LPIPS to 0.113. Removing threshold decay reduced time further to 91.1 seconds. Disabling verification reached $5.39\times$ speedup but produced the largest reference distance, with LPIPS 0.256. Our adaptive variants use a simplified final-block verification heuristic, so these findings concern our implementation rather than a validated reproduction of the published SpeCa method. Greater distance from the reference can also reflect a different valid image, rather than a worse one.
+The stricter adaptive configuration, \texttt{speca-0.1-0.5}, achieved a lower LPIPS of 0.035 and took 141.4 seconds, about 19\% longer than Taylor in the reuse and verification run. Increasing the starting threshold to 0.3 reduced mean time to 100.3 seconds while increasing LPIPS to 0.113. Removing threshold decay reduced time further to 91.1 seconds. Disabling verification reached $5.39\times$ speedup and gave the highest LPIPS among the verification variants, at 0.256. These findings apply to our implementation, which uses a simplified final-block verification heuristic. Greater distance from the reference can also reflect a different valid image.
 
 \textbf{Energy and memory.}
-We estimated CPU+GPU energy from macmon telemetry on the three prompts with complete coverage for every configuration: the sign, market, and hands prompts, totaling 24 images. On this matched subset, mean energy decreased from 7.700 kJ per image for \texttt{full-50} to 2.747 kJ for Taylor, a 64.3\% reduction. Strict adaptive reuse used 3.308 kJ, while disabling verification used 1.367 kJ alongside the largest reference drift. These estimates include background activity on an active desktop and are not isolated model or whole-device energy measurements. Peak MLX allocation was approximately 5.20 GB for every configuration. Fixed reuse required about 37.7 MB of feature cache and forecasting about 75.5 MB, so the pilot did not demonstrate a reduction in peak allocation or minimum device-memory requirements.
+CPU+GPU energy measurements covered the sign, market, and hands prompts for the eight configurations in the reuse and verification run, totaling 24 images. On this matched subset, mean energy decreased from 7.700 kJ per image for \texttt{full-50} to 2.747 kJ for Taylor, a 64.3\% reduction. Strict adaptive reuse used 3.308 kJ, and disabling verification used 1.367 kJ. These component-power estimates include background activity. Peak MLX allocation was approximately 5.20 GB for every configuration in both benchmark runs. Fixed reuse required about 37.7 MB of feature cache and Taylor forecasting about 75.5 MB.
 
-These observations come from a small development set with one seed and no repeated timings. Thermal drift, background activity, and system memory pressure limit comparisons of small timing and energy differences. The saved outputs passed checks of trial coverage, image hashes, computation counters, timing totals, speedup calculations, and energy aggregation. However, these checks do not establish generalization or human-rated quality. We plan to evaluate more seeds and held-out prompts, repeat measurements in a controlled session, and select a quality tolerance before tuning the adaptive policy.
+The saved outputs passed checks of trial coverage, image hashes, computation counters, timing totals, speedup calculations, and energy aggregation.
+
+\subsection{Weight streaming and the Taylor interval sweep}
+
+The streaming and weight-format benchmark used five prompts and three seeds per configuration on the M1 Pro. Its reference was \texttt{full-50} with resident BF16 weights. Across the 15 prompt--seed pairs, \texttt{taylor-3+bf16+layer} reduced mean generation time from 338.2 to 116.5 seconds ($2.90\times$ speedup) and peak MLX allocation from 10.77 to 1.95 GB. It had the lowest mean time and LPIPS (0.075) among the streamed Taylor configurations. The streamed Q4 version reached a lower peak allocation of 0.96 GB and had LPIPS of 0.309 against the same BF16 reference. In a separate five-prompt Q4 test, layer streaming produced pixel-identical images for both \texttt{full-50} and \texttt{taylor-3} relative to their resident-weight runs.
+
+In a separate BF16 streaming sweep using the same sample size, fixed intervals of three, four, and five required 17, 13, and 10 full steps over 50 updates. Mean time decreased from 111.3 to 88.3 and 67.3 seconds, while LPIPS rose from 0.075 to 0.101 and 0.136. The sweep's CPU+GPU energy estimates went from 5.82 kJ/image for the resident BF16 reference to 2.09 kJ/image with interval three. These results give us a range of intervals to retest against a quality target.
+
+\subsection{Other experiments}
+
+At 17 full steps, our Q4 TeaCache schedule gave LPIPS 0.140 with cached residuals and 0.107 with Taylor forecasting, compared with 0.073 for the fixed Taylor interval in the same run. In a separate BF16 benchmark, RA-CFGCache with Taylor forecasting reached LPIPS 0.102 at 17 full steps, compared with 0.075 for fixed Taylor. The latter two configurations both used layer streaming. On the 50-step BF16 baseline, ToMA with 75\% of image tokens retained reduced mean time from 337 to 293 seconds and ImageReward from 1.47 to 1.27. These comparisons averaged five prompts over three seeds.
+
+The project presentation reports a 16.9\% LPIPS reduction against first-order Taylor at curvature weight 0.1, LPIPS of 0.083 for 17-step UniPC, and 22\% fewer transformer passes with adaptive guidance on the 50-step sampler \citep[slides 12--15]{takamoto2026week9}. We plan to rerun these comparisons and archive per-trial logs to verify the estimates.
 
 \section{Discussion}
 
+Taylor forecasting improved reference similarity at a similar latency to reduced-step Euler in both benchmark runs. The fixed-interval sweep also showed that 17 refreshes is one operating point in a broader tradeoff. The stricter SpeCa-style configuration achieved lower LPIPS than Taylor and took about 19\% longer. A more selective adaptive policy must save enough computation to pay for verification and rejected forecasts.
+
+The M1 Pro profile estimated that denoising accounted for about 99\% of runtime and linear layers accounted for about 85\% of denoising. That estimate used one prompt and scaled the 50-step timing from shorter runs. In a separate M2 Pro profile, denoising reached an estimated 4.0 TFLOP/s, about 78\% of the measured matrix-multiplication peak. This points to reducing computation as a way to improve latency. The streaming benchmark separately shows how to reduce peak MLX allocation, which measures a different resource from total system memory.
+
+The benchmarks use a small set of development prompts, with one timing per prompt--seed pair and configuration. Thermal drift, background activity, and memory pressure can affect small differences. LPIPS describes similarity to a chosen reference, while ImageReward estimates preference. Blinded comparisons and task-specific checks for details such as counting, lettering, and anatomy are needed to judge whether the observed differences matter to users.
+
+\section{Future directions}
+
+Next quarter, we will test how many full transformer steps Taylor forecasting can replace while meeting a predefined image-quality tolerance. We will tune both policies on development prompts and evaluate them on held-out prompts with multiple seeds and repeated latency measurements.
+
+\textbf{(a) Tune a fixed refresh interval.}
+We will sweep fixed intervals around the current interval of three. Longer intervals reduce the number of full steps and give forecast errors more time to accumulate. We will select the fastest fixed interval that meets the quality tolerance for reference similarity and prompt adherence.
+
+\textbf{(b) Tune an adaptive refresh policy.}
+We will use the same Taylor predictor and vary when the transformer refreshes within each generation. The policy will refresh sooner when a cheap check indicates a likely forecast error and extend the interval when forecasts appear reliable. We will tune the check threshold and the maximum number of consecutive forecast steps, then compare against the tuned fixed interval at matched quality. End-to-end latency will include the checks and any full steps used to recompute rejected forecasts.
+
+\textbf{Model and sampling schedule.}
+We will start with the 50-step Klein Base reference and evaluate a base checkpoint whose image quality improves with a longer denoising schedule. A longer schedule offers more full steps that Taylor could replace with forecasts. For each model, we will compare the tuned policies with the full schedule and with a competitive reduced-step sampler at matched quality.
+
+\textbf{Other ways to reduce computation.}
+We will test shorter prompts and removal of padding separately, recording the token count that reaches the transformer. We will rerun the curvature, sampler, and guidance experiments individually before combining them with either refresh policy. Our flow-matching Euler sampler is deterministic, so applying the method of \citet{debortoli2025accelerateddiffusionmodelsspeculative} would first require adapting it to use stochastic updates. We will test whether a lightweight drafter and full-model verification can reduce latency with that adaptation.
+
 \section{Conclusion}
 
-\makereference
+On our Apple M1 Pro, fixed-interval Taylor forecasting maintained 50 scheduler updates with 17 full denoising steps. The resulting images were closer to the full-run reference than the 17-step Euler images at similar latency. In the separate BF16 benchmark, layer streaming reduced the memory cost of running Taylor with BF16 weights. Next quarter, we will use a tuned fixed interval as the baseline for an adaptive policy and evaluate both on schedules that benefit from more denoising steps.
 
+\subsection*{Reproducibility}
+
+The repository README gives the evaluator, scoring, and validation commands. Artifacts for the reuse and verification run are in \path{reports/klein-ablation-pilot/}. Artifacts for the forecasting and sampling run are in \path{results/week-9/}, including the SharpEuler calibration prompts and timestep grid. Both directories include run manifests and per-image CSVs.
+
+The script \path{scripts/plot-report-q4.py} generates Figure~\ref{fig:q4-tradeoffs} from both CSVs. Streaming data are in \path{results/combined.csv}. The interval sweep is in \path{results/feature-reuse/sweep.csv}. Profiling records are in \path{results/profiling/} and \path{results/chips/}.
+
+The README also documents matched controls at seed 43 on the shop-sign and hands prompts. In this two-prompt run, last-block Taylor and the full Taylor implementation both used 17 full steps and gave mean LPIPS of 0.063 and 0.074, respectively. At 18 full steps, VDE and linear velocity extrapolation both gave mean LPIPS of about 0.13.
+
+\makereference
+\begingroup
+\small
+\setstretch{0.97}
 \bibliography{reference}
 \bibliographystyle{style/dsc180bibstyle}
+\endgroup
 
 \end{document}
