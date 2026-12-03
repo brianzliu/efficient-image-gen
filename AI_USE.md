@@ -16,6 +16,10 @@ Claude Code drafted a few additions to these sections, listed below, in what are
 - **Introduction:** Claude Code added the second paragraph describing the existing methods we experimented with (feature reuse, higher-order samplers, and guidance policies) and our plan to potentially develop our own method.
 - **Related Work:** Claude Code added a paragraph on classifier-free guidance, limited-interval guidance, and adaptive guidance, with three new BibTeX entries.
 
+### Computational profiling
+
+For convenience, we used Claude Code to draft the computational profiling subsection of the Results section and its table from our saved profiling results.
+
 ### Results
 
 We asked AI to add results from our initial pilot to the Q1 report, following the report's existing style. AI drafted the initial feature-reuse pilot subsection in the Results section, including the comparison table and descriptions of latency, quality metrics, energy, memory, and experiment limitations, using the saved pilot measurements and findings. It also included the existing latency and quality plot and checked the table values against the saved results. AI later added a labeled sample-image comparison using existing pilot outputs for the fox-and-mug and hands-and-ribbon prompts.
