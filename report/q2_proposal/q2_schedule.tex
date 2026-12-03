@@ -37,16 +37,16 @@ Profile fixed intervals. Record memory use, temperature, and trial times. \\
 Draft the benchmark run matrix and paired analysis notebook. &
 Implement the latent-change signal, threshold, and refresh cap. &
 Log refresh decisions and verify that refreshing at every step matches full sampling. &
-Measure signal-computation and GPU synchronization costs. \\
+Implement text-padding trimming and time 64 and 128 kept tokens. Measure signal-computation costs. \\
 \midrule
 \textbf{4}\newline Lock settings &
 Review quality gates with the mentor. Freeze the analysis plan and seeds. &
 Tune constant and noise-dependent thresholds. Freeze both Taylor policies. &
 Check fallback behavior. Prepare a blinded form for counts, text, and defects. &
-Verify peak memory and finalize the timed-run order and device schedule. \\
+Score trimmed padding on development prompts and lock the token count. Finalize the timed-run order. \\
 \midrule
 \textbf{5}\newline Held-out runs &
-Queue reference and reduced-step runs. Check all 90 prompt--seed pairs. &
+Queue reference and reduced-step runs. Check all 90 prompt--seed pairs. Queue the 1024 $\times$ 1024 subset. &
 Generate fixed and adaptive outputs. Audit refresh logs against locked settings. &
 Score the four configurations. Randomize paired images for review. &
 Build a local demo of the reference and locked Taylor modes. Log thermal and memory conditions, and repeat timings on a subset. \\
@@ -55,7 +55,7 @@ Build a local demo of the reference and locked Taylor modes. Log thermal and mem
 Compute paired latency and quality differences with prompt-level bootstrap intervals. &
 Inspect adaptive runs with worse scores or slower times. Summarize failure modes. &
 Coordinate two reviewers. Summarize agreement and prompt-specific errors. &
-Plot latency and memory costs. Summarize repeat-to-repeat variation. \\
+Run the combined configuration with trimmed padding and layer streaming on a held-out subset. Plot latency, memory, and timing variation. \\
 \midrule
 \textbf{7}\newline Deliverables &
 Finish the report with the final comparisons and limitations. &
