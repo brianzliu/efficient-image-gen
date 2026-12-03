@@ -1,0 +1,77 @@
+% !TEX TS-program = xelatex
+% !BIB TS-program = bibtex
+\documentclass[12pt,letterpaper]{article}
+\usepackage{style/dsc180reportstyle}
+
+\title{Quarter 2 Project Proposal \\[3pt] Adaptive Image Generation on Apple Silicon}
+
+\author{Brian Liu \\
+  {\tt bzl002@ucsd.edu} \\\And
+  Alexander Takamoto \\
+  {\tt atakamoto@ucsd.edu} \\\And
+  Edward Zhang \\
+  {\tt edz001@ucsd.edu} \\\And
+  Alan Xia \\
+  {\tt alxia@ucsd.edu} \\\And
+  Zhijian Liu \\
+  {\tt zhijian@ucsd.edu} \\}
+
+\begin{document}
+\maketitle
+
+\section{Context and motivation}
+
+Creating an image from a text prompt usually takes several tries. A person might adjust a description, inspect the output, and repeat until the image matches what they had in mind. Running the generator locally lets them keep prompts and images on their own machine. On a laptop, however, each round can take minutes even when the model fits in memory.
+
+An image generator starts with noise and gradually refines it into a picture. Each round of refinement uses a large neural network to decide what to change. In Quarter 1, we found that these repeated evaluations accounted for most of the generation time on our Apple M1 Pro. We used a prediction based on earlier model calculations for some of the refinement steps. With this approach, the 4-bit Klein Base model generated an image in about two minutes on average, down from over five minutes. Simply running fewer refinement steps took a similar amount of time, but its outputs differed more from the full-run reference.
+
+We want to find out when the model can safely rely on a prediction and when it needs to recompute. If the system can make that decision cheaply, people can try more prompts on a laptop within the same amount of time. If the extra check costs too much, the experiments will show when a simpler fixed schedule is a better choice.
+
+\section{Problem statement and proposed methods}
+
+\subsection{Research question and hypotheses}
+
+Can an adaptive Taylor refresh policy lower warm generation time relative to a tuned fixed interval at comparable image quality? We start with the same 4-bit FLUX.2 Klein Base 4B checkpoint, MLX pipeline, 512 $\times$ 512 resolution, guidance scale 3.5, and 50-update flow-matching Euler schedule used in Quarter 1 \citep{bfl2026kleinbase4b}. A refresh runs the full transformer and stores its features. On the intervening steps, first-order Taylor forecasting extrapolates features from the two latest refreshes, and the sampler continues updating the image latent at each step \citep{Liu_2025_ICCV}.
+
+Quarter 1 gives us a reason to test both parts of this question. With 17 full steps, fixed-interval Taylor reached mean LPIPS of 0.048 against the matched 50-step reference, compared with 0.136 for 17-step Euler at similar latency. A stricter SpeCa-style check reached 0.035 and took about 19\% longer than Taylor in the same run. A BF16 streaming sweep also showed that 13 and 10 full steps were faster, with increasing distance from the reference. TaylorSeer provides the forecasting rule, SpeCa checks predicted features, and RA-CFGCache estimates risk under classifier-free guidance \citep{Liu_2025_ICCV,Liu_2025,liu2026racfgcache}. Our question is whether an inexpensive decision rule pays for itself on Apple Silicon when compared with a fixed interval tuned to the same quality target.
+
+Our primary hypothesis is that an adaptive interval will reduce median paired warm latency by at least 15\% relative to the tuned fixed interval while meeting the quality and memory limits below. We will test the fixed interval and the adaptive policy as separate subgoals.
+
+\begin{enumerate}
+    \item \textbf{Tune the fixed refresh interval.} Sweep intervals 2, 3, 4, and 5 with the same first-order Taylor predictor. Choose the fastest qualifying interval on the development prompts, then lock it before evaluating the test prompts.
+    \item \textbf{Tune the adaptive refresh interval.} Keep the same Taylor predictor and vary the gap between refreshes within each image. At step $t$, let $\tau$ be the last full step, $z_t$ the current latent, and $\sigma_t$ the current noise level. Start with a cheap proxy based on relative latent change $\lVert z_t-z_\tau\rVert_2/(\lVert z_\tau\rVert_2+\varepsilon)$, with a threshold that can depend on $\sigma_t$. Run the full transformer when the proxy crosses its threshold or the gap reaches a set cap. Tune the threshold and cap on development prompts. Compare a constant threshold with one that varies by denoising stage to test whether the extra complexity helps.
+\end{enumerate}
+
+\subsection{Evaluation and success criteria}
+
+For each prompt--seed pair $i$, let $T_{F,i}$ and $T_{A,i}$ be warm generation times under the selected fixed and adaptive policies. Let $L_{F,i}$ and $L_{A,i}$ be LPIPS distances to the matching full-run image, and $R_{F,i}$ and $R_{A,i}$ the ImageReward scores \citep{zhang2018lpips,xu2023imagereward}. Our proposed criteria for the primary test are
+\begin{align*}
+    \operatorname{median}_i(T_{A,i}/T_{F,i}) &\le 0.85, \\
+    \overline{L_A-L_F} &\le 0.010, \\
+    \overline{R_A-R_F} &\ge -0.05.
+\end{align*}
+We will use a proposed development quality gate of mean LPIPS at most 0.090 and mean ImageReward within 0.05 of the full reference. The primary run will target peak MLX allocation at or below 6 GB under both Taylor policies. These thresholds are proposal targets. We will confirm them with our mentor before tuning and freeze them before opening the held-out results. If no fixed interval meets the development gate, we will report the latency and quality tradeoff across all intervals and count the primary target as unmet.
+
+The four main comparisons are full sampling, a reduced-step sampler selected on the development set, the tuned fixed interval, and the adaptive policy. We will use paired prompts and seeds, warm up the model, rotate method order, and repeat a timing subset to estimate variation. End-to-end timing includes checking and any refreshes, and we will log full transformer evaluations, forecast steps, verifier time, and peak MLX allocation. We will report paired differences with bootstrap intervals that resample prompts as groups. A blinded comparison on one preselected seed per held-out prompt will check visible defects and adherence to details such as counts, spatial relationships, and requested text. LPIPS and ImageReward will be reported alongside those judgments.
+
+\subsection{Data, compute, and scope}
+
+The five Quarter 1 prompts and their saved images already cover objects, spatial relationships, lettering, hands, and crowded scenes. They show that our evaluator can generate and score the paired outputs required for this project. We will expand the development set to 12 prompts and write a separate set of 30 held-out prompts, with five each for simple objects, counts, spatial relationships, lettering, hands, and crowded scenes. For example, a counting prompt can ask for exactly four yellow pears in a glass bowl. The evaluator already accepts a plain-text list of prompts, and we can produce all reference images locally. We will use two seeds for development and three for the held-out test, and generate the full-run references with the same seed and checkpoint as each comparison. Quarter 1 established that the evaluator, metrics, and 50-step checkpoint run on a 16 GB M1 Pro, where the main benchmark measured about 5.20 GB of peak MLX allocation.
+
+The primary held-out evaluation has 90 prompt--seed pairs and four configurations, for 360 images. At the Quarter 1 full-reference time of about 320 seconds per image, that would take about 32 device hours if every configuration ran at the reference rate. We plan to reserve roughly 60 device hours for development, held-out generation, and a smaller timing repeat. We will start with the Mac setup used in Quarter 1 and confirm its availability in week 1. The seven-week schedule reserves the remaining quarter for reruns, writing, and presentation.
+
+\subsection{Longer denoising schedules and extensions}
+
+To test when forecasting has more room to help, we will first measure how image quality changes with full denoising budgets of 17, 30, 50, and 70 updates on a development subset. If the longer Klein schedules level off, we will screen one additional base checkpoint that fits the Mac and continue only if more full evaluations show a measurable quality benefit. For a longer schedule, each comparison will use the same checkpoint and an appropriate full-run reference. A competitive reduced-step sampler remains a baseline at each operating point.
+
+Once the primary experiment is complete, we can test shorter prompts and actual removal of padding separately, counting the tokens the transformer processes. We can also rerun the curvature, sampler, and guidance comparisons before testing any combination with adaptive refresh. A lightweight drafter with target-model verification is a later feasibility question. The speculative sampling method of \citet{debortoli2025accelerateddiffusionmodelsspeculative} would require a compatible stochastic sampler for our deterministic Euler pipeline. We would first check compatibility and measure verification time and memory on a small subset.
+
+\section{Primary output}
+
+Our primary output is a technical report with the refresh algorithm, the fixed and adaptive comparisons, and the cases where each policy fails. We will show warm latency, reference similarity, prompt adherence, and peak memory together so readers can see which configuration fits their quality and hardware needs. We will show paired images and quality scores for a representative subset, and publish the per-trial benchmark data, run configurations, and reproduction commands. A small local demo will let readers try the reference and selected Taylor configuration on the same prompt and seed. If adaptation misses the target, the report will identify the best fixed interval we measured and show where forecast errors or verification overhead reduced the adaptive policy's benefit.
+
+\makereference
+\bibliography{reference}
+\bibliographystyle{style/dsc180bibstyle}
+
+\end{document}

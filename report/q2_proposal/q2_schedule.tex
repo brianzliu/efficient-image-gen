@@ -1,0 +1,72 @@
+% !TEX TS-program = xelatex
+\documentclass[11pt,letterpaper,landscape]{article}
+\usepackage[margin=0.55in]{geometry}
+\usepackage{array,booktabs,tabularx}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\tabcolsep}{7pt}
+\renewcommand{\arraystretch}{1.12}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+{\LARGE\bfseries Quarter 2 Project Schedule}\par\smallskip
+{\large Adaptive Image Generation on Apple Silicon}\par\medskip
+Group D38 \enspace\textbar\enspace Mentor: Zhijian Liu\par\medskip
+
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.86in} YYYY@{}}
+\toprule
+\textbf{Week} & \textbf{Brian Liu} & \textbf{Alexander Takamoto} & \textbf{Edward Zhang} & \textbf{Alan Xia} \\
+ & Design and analysis & Taylor refresh policy & Samplers and evaluation & Profiling and demo \\
+\midrule
+\textbf{1}\newline Setup &
+Write seven development and 30 test prompts. Draft the comparison protocol. &
+Instrument Taylor residuals and errors at full steps. &
+Reproduce full-50 and full-17 Euler. Verify scores on Quarter 1 outputs. &
+Reserve Mac test windows. Record baseline latency and memory. \\
+\midrule
+\textbf{2}\newline Baselines &
+Screen 17, 30, 50, and 70 full steps and record which budget to use. &
+Sweep fixed intervals 2--5 and plot latency against reference distance. &
+Compare Euler, UniPC, and DPM-Solver++ 2M. Select the reduced-step control. &
+Profile fixed intervals. Record memory use, temperature, and trial times. \\
+\midrule
+\textbf{3}\newline Adaptive policy &
+Draft the benchmark run matrix and paired analysis notebook. &
+Implement the latent-change signal, threshold, and refresh cap. &
+Log refresh decisions and verify that refreshing at every step matches full sampling. &
+Measure signal-computation and GPU synchronization costs. \\
+\midrule
+\textbf{4}\newline Lock settings &
+Review quality gates with the mentor. Freeze the analysis plan and seeds. &
+Tune constant and noise-dependent thresholds. Freeze both Taylor policies. &
+Check fallback behavior. Prepare a blinded form for counts, text, and defects. &
+Verify peak memory and finalize the timed-run order and device schedule. \\
+\midrule
+\textbf{5}\newline Held-out runs &
+Queue reference and reduced-step runs. Check all 90 prompt--seed pairs. &
+Generate fixed and adaptive outputs. Audit refresh logs against locked settings. &
+Score the four configurations. Randomize paired images for review. &
+Log thermal and memory conditions. Repeat timings on a subset. \\
+\midrule
+\textbf{6}\newline Analysis &
+Compute paired latency and quality differences with prompt-level bootstrap intervals. &
+Inspect adaptive runs with worse scores or slower times. Summarize failure modes. &
+Coordinate two reviewers. Summarize agreement and prompt-specific errors. &
+Plot latency and memory costs. Summarize repeat-to-repeat variation. \\
+\midrule
+\textbf{7}\newline Deliverables &
+Finish the report with the final comparisons and limitations. &
+Document the selected policies and provide demo configuration examples. &
+Package prompts, manifests, scores, and reproduction commands. &
+Verify the reference and Taylor modes in a reproducible demo run. \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+\small
+Plan for about 11 project hours per student per week. Weeks 8--10 are reserved for reruns, mentor feedback, and presentation preparation. The assignments above are proposed team responsibilities.
+
+\end{document}
