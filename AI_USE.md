@@ -10,7 +10,7 @@ We wrote most of the report ourselves, including the opening of the abstract, th
 
 ### Abstract, introduction, and related work
 
-Claude Code drafted a few additions to these sections, listed below, in `report/report.tex` and `report/reference.bib`. We decided what to add and how to frame it, and revised the drafts over several rounds of feedback. The hand-written text around these additions was not changed.
+Claude Code drafted a few additions to these sections, listed below, in what are now `report/q1_report/q1_report.tex` and `report/q1_report/reference.bib`. We decided what to add and how to frame it, and revised the drafts over several rounds of feedback. The hand-written text around these additions was not changed.
 
 - **Abstract:** Claude Code wrote the sentences after our opening, on the preliminary experiments, the evaluation, one finding, and next steps.
 - **Introduction:** Claude Code added the second paragraph describing the existing methods we experimented with (feature reuse, higher-order samplers, and guidance policies) and our plan to potentially develop our own method.
@@ -18,7 +18,7 @@ Claude Code drafted a few additions to these sections, listed below, in `report/
 
 ### Results
 
-We asked AI to add results from our initial pilot to `report/report.tex`, following the report's existing style. AI drafted the initial feature-reuse pilot subsection in the Results section, including the comparison table and descriptions of latency, quality metrics, energy, memory, and experiment limitations, using the saved pilot measurements and findings. It also included the existing latency and quality plot and checked the table values against the saved results. AI later added a labeled sample-image comparison using existing pilot outputs for the fox-and-mug and hands-and-ribbon prompts.
+We asked AI to add results from our initial pilot to the Q1 report, following the report's existing style. AI drafted the initial feature-reuse pilot subsection in the Results section, including the comparison table and descriptions of latency, quality metrics, energy, memory, and experiment limitations, using the saved pilot measurements and findings. It also included the existing latency and quality plot and checked the table values against the saved results. AI later added a labeled sample-image comparison using existing pilot outputs for the fox-and-mug and hands-and-ribbon prompts.
 
 ## Repo
 

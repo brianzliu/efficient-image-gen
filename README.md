@@ -366,6 +366,8 @@ This produces 75 images and `outputs/benchmark/results.csv`; the scorer prints p
 | `evaluation/` and `scripts/` | Experiment runners, scoring, reporting, calibration, and profiling |
 | `prompts/` | Benchmark, calibration, and smoke-test inputs |
 | `tests/` | Unit tests and opt-in real-model checks |
-| `report/` | Quarter 1 report LaTeX source |
+| [`report/q1_report/`](report/q1_report/) | Quarter 1 report and figures |
 | `reports/` and `results/` | Saved experiment reports, measurements, and study notes |
 | `models/`, `.cache/`, and `outputs/` | Git-ignored weights, caches, and new runs |
+
+See [report build instructions](report/README.md) for the Quarter 1 submission PDF.

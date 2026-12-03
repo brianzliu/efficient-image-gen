@@ -91,7 +91,7 @@ def main():
             axis.spines[side].set_visible(False)
         axis.spines["bottom"].set_color("#8796a1")
 
-    figure.savefig(ROOT / "report/figure/q4-tradeoffs.pdf", metadata={"CreationDate": None})
+    figure.savefig(ROOT / "report/q1_report/figure/q4-tradeoffs.pdf", metadata={"CreationDate": None})
     plt.close(figure)
 
 
