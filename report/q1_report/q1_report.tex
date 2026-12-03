@@ -110,7 +110,7 @@ A refresh runs the full transformer and stores the newly computed intermediate f
 
 With a fixed interval of three, \texttt{taylor-3} refreshes on scheduler steps 1, 4, 7, and so on. In a 50-step schedule, this gives 17 full steps and 33 steps that use cached or forecasted features.
 
-Our SpeCa-style variants check selected forecasts with the final transformer block and rerun the step in full when the error exceeds a threshold \citep{Liu_2025}. We varied the starting threshold and its decay, and tested the same policy with the check disabled. We also tried damped second-order Taylor forecasting. It estimates a curvature term from three full steps and scales that term with a tunable weight. This adds one set of cached features per segment and guidance branch while keeping the refresh schedule fixed.
+Our SpeCa-style variants check selected forecasts with the final transformer block and rerun the step in full when the error exceeds a threshold \citep{Liu_2025}. We varied the starting threshold and its decay, and tested the same policy with the check disabled. We also tried damped second-order Taylor forecasting. It estimates a curvature term from the three most recent full steps and scales that term by a weight $w$, so $w = 0$ recovers first-order forecasting and $w = 1$ is undamped. We screened $w \in {0, 0.1, 0.25, 0.5, 0.75, 1.0}$ on the fixed interval-3 schedule.
 
 \subsection{Other forecasting, sampling, and guidance methods}
 
