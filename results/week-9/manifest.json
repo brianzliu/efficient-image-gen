@@ -1,0 +1,138 @@
+{
+  "identity": {
+    "experiment": "custom",
+    "prompts": [
+      "A red fox sitting beside a blue ceramic mug on a wooden table, soft morning light through a window, detailed fur, realistic photography, no text.",
+      "Three stacked books on a desk: a green book on the bottom, a yellow book in the middle, and a red book on top, with a small potted cactus to the left of the stack, studio lighting.",
+      "A vintage wooden shop sign that reads \"OPEN DAILY\" in bold white letters, mounted on a brick wall, daylight, sharp focus.",
+      "A crowded night market seen from above, dozens of people between glowing food stalls, strings of lanterns, wet pavement reflections, highly detailed.",
+      "A close-up of two hands tying a red ribbon around a small gift box, natural window light, shallow depth of field."
+    ],
+    "seeds": [
+      42
+    ],
+    "repeats": 1,
+    "configs": [
+      "full-50",
+      "full-17",
+      "taylor-3",
+      "spectrum",
+      "sharpeuler-17",
+      "vde-4"
+    ],
+    "size": 512,
+    "guidance": 3.5,
+    "scheduler": "flow_match_euler_discrete",
+    "source_sha256": "4c9f0746c1153afb27700892283f96320adb1ec997ff214ae38c3032f0770034",
+    "checkpoint": "mflux-community/flux-2-klein-base-4b-mflux-q4",
+    "checkpoint_revision": "f69aa0b43285d0db24695ba68faabbdb1a0ad016",
+    "packages": {
+      "mlx": "0.32.4",
+      "mflux": "0.24.0",
+      "numpy": "2.5.4"
+    },
+    "macos": "27.2.1",
+    "machine": "arm64",
+    "hardware": "Apple M1 Pro",
+    "mlx_buffer_env": {},
+    "profile": "blocks",
+    "sharpeuler_profile": {
+      "method": "sharpeuler-uniform-v1",
+      "checkpoint": "mflux-community/flux-2-klein-base-4b-mflux-q4",
+      "checkpoint_revision": "f69aa0b43285d0db24695ba68faabbdb1a0ad016",
+      "size": 512,
+      "guidance": 3.5,
+      "reference_steps": 50,
+      "prompts": [
+        "A kingfisher perched on a frost-covered branch over a quiet river, wildlife photograph.",
+        "A yellow tram turning through a rainy city intersection at blue hour, viewed from street level.",
+        "Two hands arranging three bright oranges and a folded blue napkin on a white table, overhead studio photo."
+      ],
+      "seeds": [
+        42
+      ],
+      "packages": {
+        "mflux": "0.24.0",
+        "mlx": "0.32.4"
+      },
+      "sharpness": [
+        10483.332061767578,
+        8489.369201660156,
+        6689.456049601237,
+        4897.77406056722,
+        3164.57093556722,
+        2779.6009063720703,
+        2270.2394485473633,
+        2057.118765513102,
+        1891.1987940470378,
+        1775.883388519287,
+        1748.3890215555828,
+        1617.8688685099285,
+        1618.217372894287,
+        1604.0317217508953,
+        1560.8986536661785,
+        1596.223481496175,
+        1536.3254229227703,
+        1470.0598398844402,
+        1396.786626180013,
+        1498.9969889322917,
+        1386.9296709696453,
+        1436.295223236084,
+        1603.7116686503093,
+        1444.9083010355632,
+        1432.109769185384,
+        1518.0127779642742,
+        1503.8164138793945,
+        1644.0526008605957,
+        1515.1666641235352,
+        1704.6483675638835,
+        1560.6418927510579,
+        1636.997350056966,
+        1511.2377802530925,
+        1755.805778503418,
+        2064.1425450642905,
+        2236.244455973307,
+        2190.762265523275,
+        1892.4325307210286,
+        2017.4057642618816,
+        2674.7395197550454,
+        2607.516352335612,
+        1789.4102732340496,
+        2864.178784688314,
+        2919.022560119629,
+        1922.9414621988933,
+        3485.7890446980796,
+        2411.4700317382812,
+        2690.5881881713867,
+        2601.1064529418945
+      ]
+    },
+    "sigma_grids": {
+      "sharpeuler-17": [
+        1.0,
+        0.9709486961364746,
+        0.9385045766830444,
+        0.8956150412559509,
+        0.8398813605308533,
+        0.7758451700210571,
+        0.7081793546676636,
+        0.6386224627494812,
+        0.5671321153640747,
+        0.49653172492980957,
+        0.42741990089416504,
+        0.35956498980522156,
+        0.2959054410457611,
+        0.2365870326757431,
+        0.18022622168064117,
+        0.12556985020637512,
+        0.07281804829835892,
+        0.0
+      ]
+    }
+  },
+  "started_at": 1795417780.28025,
+  "git_commit": "9302f0f10aedb19b08c9da551b9976e1ab5b0da9",
+  "hardware": "Apple M1 Pro",
+  "energy_status": "not measured: sudo powermetrics requires authentication",
+  "timing_scope": "resident weights; prompt encoding + denoising + decode; PNG writing excluded"
+}

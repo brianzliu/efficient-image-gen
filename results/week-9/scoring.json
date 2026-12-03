@@ -1,0 +1,25 @@
+{
+  "clip_model": "openai/clip-vit-base-patch32",
+  "clip_revision": "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268",
+  "git_commit": "9302f0f10aedb19b08c9da551b9976e1ab5b0da9",
+  "source_sha256": "bad7170a855715fe325bb65bd3674962c93ab3a6c39035a1eb3bfa6c9d4a93e6",
+  "packages": {
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "transformers": "4.30.2",
+    "lpips": "0.1.4",
+    "scikit-image": "0.26.0",
+    "image-reward": "1.5",
+    "numpy": "2.4.6"
+  },
+  "ssim": "skimage structural_similarity, default uniform 7x7 window, RGB channel mean, data_range=255",
+  "psnr": "10*log10(255^2/MSE), RGB uint8; null for zero MSE with identical_pixels=true",
+  "clip_definition": "100 * max(0, cosine(image,text)); CLIP truncates text at 77 tokens",
+  "lpips": "alex, v0.1, RGB [-1,1], original resolution",
+  "image_reward": "ImageReward-v1.0",
+  "image_reward_revision": "5736be03b2652728fb87788c9797b0570450ab72",
+  "energy_scope": null,
+  "geneval": null,
+  "human_preference": null,
+  "measurements_sha256": "d7d5cd75ae3d79942885608e369eaf7e848f252daaf71081782783ca52a3d444"
+}

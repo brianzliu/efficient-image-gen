@@ -47,11 +47,7 @@ One seed and one repeat cannot establish cross-seed robustness or isolate therma
 
 ## Reproduction
 
-```sh
-.venv/bin/python scripts/evaluate-klein.py --out outputs/evaluation
-.venv-quality/bin/python scripts/score-evaluation.py --out outputs/evaluation --image-reward --power-samples outputs/evaluation/power.json
-.venv/bin/python scripts/report-evaluation.py --out outputs/evaluation
-```
+Follow the [report pilot recipe](../../README.md#3-reproduce-the-report-pilot) to generate, score, and validate the same eight configurations in a fresh output directory.
 
 Environment locks: requirements-mac.txt, requirements-eval.txt, requirements-quality.txt. Raw measurements, scoring metadata, the generation manifest, and all pilot outputs accompany this report. Generation and scoring run separately. Hardware telemetry also includes system RAM/swap usage and GPU temperature for diagnosing environmental interference.
 
