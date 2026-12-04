@@ -29,7 +29,7 @@
 
 
 \begin{abstract}
-    Local text-to-image generation can be slow even when the model fits in memory. We benchmarked training-free methods for FLUX.2 Klein Base 4B in MLX on an Apple M1 Pro. With 4-bit quantized weights, Taylor feature forecasting used 17 full denoising steps across 50 scheduler updates and achieved speedups of $2.68\times$ and $2.88\times$ in two benchmark runs. At comparable latency, it produced images closer to the 50-step reference than a 17-step Euler run. We also compared spectral feature forecasting, calibrated timestep placement, and velocity forecasting. In a separate BF16 experiment, Taylor forecasting with layer streaming achieved a $2.90\times$ speedup and cut peak MLX allocation from 10.77 to 1.95 GB relative to the resident BF16 reference.
+    Local text-to-image generation can be slow even when the model fits in memory. We benchmarked training-free acceleration methods for FLUX.2 Klein Base 4B in MLX on Apple M1 Pro and M2 Pro laptops. Profiling showed that denoising takes over 98\% of generation time. With 4-bit weights, Taylor feature forecasting ran the full transformer on 17 of 50 steps and achieved $2.68$--$2.88\times$ speedups. Its images were closer to the 50-step reference than those of the other forecasting, caching, and sampling methods we tested at a similar computational budget. Most of the remaining quality loss came from the 4-bit weights. With BF16 weights and layer streaming, Taylor forecasting achieved a $2.90\times$ speedup and cut peak MLX allocation from 10.77 to 1.95 GB.
 \end{abstract}
 
 \begin{center}
@@ -98,7 +98,7 @@ We used these prompts to benchmark the acceleration methods described below.
 
 \subsection{Benchmark and measurements}
 
-We ran the main benchmark on an Apple M1 Pro with 16 GB of unified memory. We used MFLUX 0.24.0 and MLX 0.32.4, with FP16 transformer computation and 512 $\times$ 512 images. We held CFG at scale 3.5 so that the reference and accelerated runs used the same guidance setting. Each configuration generated one image per prompt at seed 42. The 50-step Euler run with no reuse, \texttt{full-50}, served as the reference for both speedup and image similarity. The \texttt{full-17} baseline used 17 Euler updates and evaluated the full transformer at each update.
+We ran all experiments on Apple M1 Pro and M2 Pro laptops with 16 GB of unified memory. We used MFLUX 0.24.0 and MLX 0.32.4, with FP16 transformer computation, 512 $\times$ 512 images, and Euler sampling unless stated otherwise. We held CFG at scale 3.5 so that the reference and accelerated runs used the same guidance setting. In each study, the 50-step run with no reuse, \texttt{full-50}, served as the reference for both speedup and image similarity, so results should be compared only within a study. The exception is Sections~\ref{sec:q4-methods} and~\ref{sec:samplers-guidance}, whose reference images were byte-identical, so their quality scores are comparable. The \texttt{full-17} baseline used 17 Euler updates and evaluated the full transformer at each update.
 
 We distinguish scheduler updates, full steps, and transformer passes. Each scheduler update changes the image latent. At a full step, the transformer runs on each active guidance branch. Standard CFG uses both branches, so 17 full steps require 34 transformer passes. We count partial verification passes and rejected forecasts separately. Warm generation time covers prompt encoding, denoising, and decoding. Model loading, saving images, and offline scoring are excluded from the resident-weight timings. Peak MLX allocation describes memory allocated by MLX during generation.
 
@@ -110,7 +110,7 @@ A refresh runs the full transformer and stores the newly computed intermediate f
 
 With a fixed interval of three, \texttt{taylor-3} refreshes on scheduler steps 1, 4, 7, and so on. In a 50-step schedule, this gives 17 full steps and 33 steps that use cached or forecasted features.
 
-Our SpeCa-style variants check selected forecasts with the final transformer block and rerun the step in full when the error exceeds a threshold \citep{Liu_2025}. We varied the starting threshold and its decay, and tested the same policy with the check disabled. We also tried damped second-order Taylor forecasting. It estimates a curvature term from the three most recent full steps and scales that term by a weight $w$, so $w = 0$ recovers first-order forecasting and $w = 1$ is undamped. We screened $w \in {0, 0.1, 0.25, 0.5, 0.75, 1.0}$ on the fixed interval-3 schedule.
+Our SpeCa-style variants check selected forecasts with the final transformer block and rerun the step in full when the error exceeds a threshold \citep{Liu_2025}. We varied the starting threshold and its decay, and tested the same policy with the check disabled. We also tried damped second-order Taylor forecasting. It estimates a curvature term from the three most recent full steps and scales that term by a weight $w$, so $w = 0$ recovers first-order forecasting and $w = 1$ is undamped. We screened $w \in \{0, 0.1, 0.25, 0.5, 0.75, 1.0\}$ on the fixed interval-3 schedule.
 
 \subsection{Other forecasting, sampling, and guidance methods}
 
@@ -131,41 +131,46 @@ Layer streaming loads weights block by block and prefetches the next block while
 \subsection{Computational profiling}
 \label{sec:profiling}
 
-To decide which parts of generation to target, we first profiled the Q4 model on the M1 Pro, using the fox prompt at seed 42 with the benchmark settings. The text encoder was freed before denoising. Stage times come from runs without instrumentation, and the 50-step denoising time is scaled from 10-step runs. The finer breakdowns force computation to finish at each measured boundary, which added 2--4\% to run time.
+To decide which parts of generation to target, we profiled the Q4 model on the M1 Pro and the M2 Pro, using the fox prompt at seed 42 with the benchmark settings. The text encoder was freed before denoising. Both chips ran the same profiling script. Stage times come from runs without instrumentation, and the 50-step denoising times are scaled from 10-step runs. The finer breakdowns force computation to finish at each measured boundary, which added 2--4\% to run time.
 
 \begin{table}[!htbp]
 \centering
 \small
-\begin{tabular}{lrr}
+\begin{tabular}{lrrrr}
 \toprule
-Component & Time (s) & Share \\
+& \multicolumn{2}{c}{M1 Pro} & \multicolumn{2}{c}{M2 Pro} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Component & Time (s) & Share & Time (s) & Share \\
 \midrule
-Model loading           & 0.9 & 0.3\% \\
-Prompt encoding         & 2.6 & 0.8\% \\
-Denoising, 50 steps     & 317 & 98.6\% \\
-VAE decoding            & 0.9 & 0.3\% \\
+Model loading           & 0.9 & 0.3\%  & 1.0 & 0.4\% \\
+Prompt encoding         & 2.6 & 0.8\%  & 2.2 & 0.8\% \\
+Denoising, 50 steps     & 317 & 98.6\% & 258 & 98.5\% \\
+VAE decoding            & 0.9 & 0.3\%  & 0.7 & 0.3\% \\
 \midrule
-\multicolumn{3}{l}{\textit{Share of denoising time}} \\
-\quad Single-stream blocks (20)   & & 79.7\% \\
-\quad Double-stream blocks (5)    & & 19.7\% \\
-\quad Linear layers               & & 85.0\% \\
-\quad Attention dot products      & & 7.1\% \\
-\quad Rotary position embeddings  & & 3.2\% \\
+\multicolumn{5}{l}{\textit{Share of denoising time}} \\
+\quad Single-stream blocks (20)          & & 79.7\%       & & 79.1\% \\
+\quad\quad Input projection              & & $\approx$47\% & & $\approx$48\% \\
+\quad\quad Output projection             & & $\approx$20\% & & $\approx$20\% \\
+\quad Double-stream blocks (5)           & & 19.7\%       & & 20.0\% \\
+\quad Linear layers                      & & 85.0\%       & & 83.8\% \\
+\quad Attention dot products             & & 7.1\%        & & 7.1\% \\
+\quad Rotary position embeddings         & & 3.2\%        & & 4.0\% \\
 \bottomrule
 \end{tabular}
-\caption{Profile of one Q4 generation on the M1 Pro. The block and operation rows are separate breakdowns of the same denoising time.}
+\caption{Profile of one Q4 generation on each chip. The block and operation rows are separate breakdowns of the same denoising time. The projection shares are estimated from timing each layer alone.}
 \label{tab:profile}
 \end{table}
 
-As Table~\ref{tab:profile} shows, denoising accounted for 98.6\% of generation time, while prompt encoding and VAE decoding took under 4 seconds combined. Each denoising step took about 6.3 seconds for its two transformer passes. Every block took about the same time, so the split between single-stream and double-stream blocks follows their counts. Linear layers took 85.0\% of denoising time and performed about 4.7 trillion multiply-accumulates per pass, compared with 0.4 trillion for the attention dot products. Timed separately, the input and output projections of the single-stream blocks took about 47\% and 20\% of denoising time. Because the cost is spread evenly across blocks and dominated by linear layers, skipping whole transformer passes removes most of the cost of a step. Speeding up attention, encoding, or decoding alone would save little time.
+As Table~\ref{tab:profile} shows, denoising accounted for over 98\% of generation time on both chips, while prompt encoding and VAE decoding took under 4 seconds combined. Each denoising step took about 6.3 seconds on the M1 Pro and 5.2 seconds on the M2 Pro for its two transformer passes. The breakdowns of denoising time agreed within about one percentage point. Every block took about the same time, so the split between single-stream and double-stream blocks follows their counts. Linear layers took 85.0\% and 83.8\% of denoising time and performed about 4.7 trillion multiply-accumulates per pass, compared with 0.4 trillion for the attention dot products. The input and output projections of the single-stream blocks took about 47\% and 20\% of denoising time on both chips. Because the cost is spread evenly across blocks and dominated by linear layers, skipping whole transformer passes removes most of the cost of a step. Speeding up attention, encoding, or decoding alone would save little time.
 
-Each pass processes 512 text tokens, although our prompts used only 37 to 57 of them. Keeping 64 text tokens reduced step time by 30\%, but we did not check its effect on image quality. Across resolutions from 256 to 768 pixels, step time grew roughly linearly with the total number of tokens, at about 4 ms per token.
+Each pass processes 512 text tokens, although our prompts used only 37 to 57 of them. Keeping 64 text tokens reduced step time by 30\% on both chips, but we did not check its effect on image quality. Across resolutions from 256 to 768 pixels, step time grew roughly linearly with the total number of tokens, at about 4.3 ms per token on the M1 Pro and 3.7 ms on the M2 Pro.
 
-The denoising peak MLX allocation was 3.21 GB, including 2.20 GB of transformer weights and inputs. This is lower than in the benchmarks below, which keep the text encoder in memory. In the two largest single-stream projections, 4-bit calls were 6--13\% slower than FP16 calls, but the transformer weights would take 7.75 GB in FP16 instead of 2.18 GB.
+The denoising peak MLX allocation was 3.21 GB on both chips, including 2.20 GB of transformer weights and inputs. This is lower than in the benchmarks below, which keep the text encoder in memory. In the two largest single-stream projections, 4-bit calls were 6--13\% slower than FP16 calls on the M1 Pro and 2--11\% slower on the M2 Pro, but the transformer weights would take 7.75 GB in FP16 instead of 2.18 GB.
 
-A separate profile on the M2 Pro, using three-step runs on the same prompt, measured 5.1 seconds per step. Denoising reached an estimated 4.0 TFLOP/s, about 78\% of the 5.1 TFLOP/s measured for a large matrix multiplication on the same chip. This suggests that generation time is limited mainly by computation, so reducing the number of transformer evaluations is the most direct way to lower latency.
+A separate cross-machine profile on the M2 Pro estimated that denoising reached 4.0 TFLOP/s, about 78\% of the 5.1 TFLOP/s measured for a large matrix multiplication on the same chip. This suggests that generation time is limited mainly by computation, so reducing the number of transformer evaluations is the most direct way to lower latency.
 
 \subsection{Sampling and feature reuse}
+\label{sec:q4-methods}
 
 Table~\ref{tab:q4-results} combines 11 configurations timed on the same five prompts at seed 42. Both benchmark runs included \texttt{full-50}, \texttt{full-17}, and \texttt{taylor-3}. Run A also timed fixed reuse and the SpeCa-style variants. Run B also timed Spectrum, SharpEuler, and VDE \citep[slides 7--11]{takamoto2026week9}. Image hashes matched for all 15 outputs from the three shared configurations.
 
@@ -237,35 +242,78 @@ CPU+GPU energy measurements covered the sign, market, and hands prompts for the 
 
 The saved outputs passed checks of trial coverage, image hashes, computation counters, timing totals, speedup calculations, and energy aggregation.
 
+\subsection{Higher-order samplers and guidance policies}
+\label{sec:samplers-guidance}
+
+We ran these comparisons on an Apple M2 Pro with the same checkpoint, software versions, prompts, and settings as Table~\ref{tab:q4-results}. The shared \texttt{full-50}, \texttt{full-17}, and \texttt{taylor-3} images were byte-identical to the M1 Pro outputs, so quality scores in the two tables are comparable, but timings are not.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrr}
+\toprule
+Configuration & Method & Updates / full steps & Passes & LPIPS & ImageReward \\
+\midrule
+\texttt{full-50}                  & Euler, CFG            & 50 / 50 & 100  & 0.000 & 1.453 \\
+\midrule
+\multicolumn{6}{l}{\textit{Samplers}} \\
+\texttt{full-17}                  & Euler                 & 17 / 17 & 34   & 0.136 & 1.246 \\
+\texttt{full-17+dpmpp2m}          & DPM-Solver++ 2M       & 17 / 17 & 34   & 0.113 & 1.411 \\
+\texttt{full-17+unipc}            & UniPC                 & 17 / 17 & 34   & 0.083 & 1.369 \\
+\texttt{taylor-3}                 & Euler                 & 50 / 17 & 34   & 0.048 & 1.438 \\
+\texttt{taylor-3+unipc}           & UniPC                 & 50 / 17 & 34   & 0.066 & 1.451 \\
+\midrule
+\multicolumn{6}{l}{\textit{Guidance policies}} \\
+\texttt{full-50+interval-1-0.918} & Interval, $\sigma > 0.918$ & 50 / 50 & 67   & 0.108 & 1.378 \\
+\texttt{full-50+ag-0.995}         & Adaptive, 0.995 & 50 / 50 & 66.4 & 0.126 & 1.225 \\
+\texttt{full-50+interval-1-0.840} & Interval, $\sigma > 0.840$ & 50 / 50 & 76   & 0.047 & 1.455 \\
+\texttt{full-50+ag-0.998}         & Adaptive, 0.998 & 50 / 50 & 77.8 & 0.036 & 1.409 \\
+\bottomrule
+\end{tabular}
+\caption{Samplers and guidance policies on the M2 Pro, averaged over five prompts at seed 42. Passes are mean transformer evaluations per image. Interval policies apply CFG only above the given noise level; adaptive policies stop CFG once the two branches reach the given cosine similarity.}
+\label{tab:samplers-guidance}
+\end{table}
+
+\textbf{Samplers.}
+At 17 steps, both higher-order samplers were closer to the reference than Euler, with UniPC the closest (LPIPS 0.083). Taylor forecasting with the same 34 passes was still closer (0.048), and combining it with UniPC made it worse (0.066). We omit sampler timings because every configuration slowed two- to threefold during part of the run.
+
+\textbf{Guidance policies.}
+Each interval cutoff was set to match the guided-step count of one adaptive threshold, using plain-CFG diagnostics on the benchmark prompts at seeds 42 and 43, so the cutoffs were tuned on the evaluation prompts rather than on held-out data. At about 67 passes, interval guidance was better than adaptive guidance on both LPIPS and ImageReward. At about 77 passes, neither policy was better on both metrics. The budgets of about 67 and 77 passes gave speedups of about $1.5\times$ and $1.3\times$ over the M2 Pro \texttt{full-50}. Guidance saved far less computation than Taylor forecasting, which used 34 passes for LPIPS 0.048; the closest guidance policy needed 77.8 passes for 0.036.
+
 \subsection{Weight streaming and the Taylor interval sweep}
+\label{sec:streaming}
 
 The streaming and weight-format benchmark used five prompts and three seeds per configuration on the M1 Pro. Its reference was \texttt{full-50} with resident BF16 weights. Across the 15 prompt--seed pairs, \texttt{taylor-3+bf16+layer} reduced mean generation time from 338.2 to 116.5 seconds ($2.90\times$ speedup) and peak MLX allocation from 10.77 to 1.95 GB. It had the lowest mean time and LPIPS (0.075) among the streamed Taylor configurations. The streamed Q4 version reached a lower peak allocation of 0.96 GB and had LPIPS of 0.309 against the same BF16 reference. In a separate five-prompt Q4 test, layer streaming produced pixel-identical images for both \texttt{full-50} and \texttt{taylor-3} relative to their resident-weight runs.
 
 In a separate BF16 streaming sweep using the same sample size, fixed intervals of three, four, and five required 17, 13, and 10 full steps over 50 updates. Mean time decreased from 111.3 to 88.3 and 67.3 seconds, while LPIPS rose from 0.075 to 0.101 and 0.136. The sweep's CPU+GPU energy estimates went from 5.82 kJ/image for the resident BF16 reference to 2.09 kJ/image with interval three.
 
 \subsection{Other experiments}
+\label{sec:other}
 
 At 17 full steps, our Q4 TeaCache schedule gave LPIPS 0.140 with cached residuals and 0.107 with Taylor forecasting, compared with 0.073 for the fixed Taylor interval in the same run. In a separate BF16 benchmark, RA-CFGCache with Taylor forecasting reached LPIPS 0.102 at 17 full steps, compared with 0.075 for fixed Taylor. The latter two configurations both used layer streaming. On the 50-step BF16 baseline, ToMA with 75\% of image tokens retained reduced mean time from 337 to 293 seconds and ImageReward from 1.47 to 1.27. These comparisons averaged five prompts over three seeds.
 
-The project presentation reports a 16.9\% LPIPS reduction against first-order Taylor at curvature weight 0.1, LPIPS of 0.083 for 17-step UniPC, and 22\% fewer transformer passes with adaptive guidance on the 50-step sampler \citep[slides 12--15]{takamoto2026week9}. Per-trial measurements are unavailable for these comparisons.
+The project presentation reports a 16.9\% LPIPS reduction against first-order Taylor at curvature weight 0.1 \citep[slides 12--13]{takamoto2026week9}. Per-trial measurements are unavailable for this one-prompt screen.
 
 \section{Discussion}
 
 Taylor forecasting improved reference similarity at a similar latency to reduced-step Euler in both benchmark runs. The fixed-interval sweep also showed that 17 refreshes is one operating point in a broader tradeoff. The stricter SpeCa-style configuration achieved lower LPIPS than Taylor and took about 19\% longer. A more selective adaptive policy must save enough computation to pay for verification and rejected forecasts.
 
-The M1 Pro profile estimated that denoising accounted for about 99\% of runtime and linear layers accounted for about 85\% of denoising. That estimate used one prompt and scaled the 50-step timing from shorter runs. In a separate M2 Pro profile, denoising reached an estimated 4.0 TFLOP/s, about 78\% of the measured matrix-multiplication peak. This points to reducing computation as a way to improve latency. The streaming benchmark separately shows how to reduce peak MLX allocation, which measures a different resource from total system memory.
+Profiles on the M1 Pro and M2 Pro estimated that denoising accounted for about 99\% of runtime and linear layers for 84--85\% of denoising. These estimates used one prompt and scaled the 50-step timing from shorter runs. In the cross-machine M2 Pro profile, denoising reached an estimated 4.0 TFLOP/s, about 78\% of the measured matrix-multiplication peak. This points to reducing computation as a way to improve latency. The streaming benchmark separately shows how to reduce peak MLX allocation, which measures a different resource from total system memory.
 
 The benchmarks use a small set of development prompts, with one timing per prompt--seed pair and configuration. Thermal drift, background activity, and memory pressure can affect small differences. LPIPS describes similarity to a chosen reference, while ImageReward estimates preference. Blinded comparisons and task-specific checks for details such as counting, lettering, and anatomy are needed to judge whether the observed differences matter to users.
 
 \section{Conclusion}
 
-On our Apple M1 Pro, fixed-interval Taylor forecasting maintained 50 scheduler updates with 17 full denoising steps. The resulting images were closer to the full-run reference than the 17-step Euler images at similar latency. In the separate BF16 benchmark, layer streaming reduced the memory cost of running Taylor with BF16 weights.
+Among the training-free methods we tested on Apple Silicon, fixed-interval Taylor forecasting gave the best balance of speed and quality. Running the full transformer on 17 of 50 steps gave $2.68$--$2.88\times$ speedups with LPIPS of 0.048, compared with 0.136 for 17-step Euler. At a similar computational budget, this fixed schedule was closer to the reference than the calibrated schedules, other forecasters, and higher-order samplers we tested, and guidance policies saved far fewer transformer passes. Most of the remaining quality loss came from 4-bit weights rather than forecasting. Taylor forecasting with BF16 weights and layer streaming ran $2.90\times$ faster than the resident BF16 reference, and streaming reduced peak MLX allocation from 10.77 to 1.95 GB without changing the images.
+
+In Quarter 2, we will test whether an adaptive refresh rule, which recomputes sooner when the image changes quickly, can beat a tuned fixed schedule. We will evaluate it with more prompts and seeds, and add human checks of details such as object counts and lettering.
 
 \subsection*{Reproducibility}
 
 The repository README gives the evaluator, scoring, and validation commands. Run A artifacts are in \path{reports/klein-ablation-pilot/}. Run B artifacts are in \path{results/week-9/}, including the SharpEuler calibration prompts and timestep grid. Both directories include run manifests and per-image CSVs.
 
-The script \path{scripts/plot-report-q4.py} generates Figure~\ref{fig:q4-tradeoffs} from both CSVs. Streaming data are in \path{results/combined.csv}. The interval sweep is in \path{results/feature-reuse/sweep.csv}. Profiling records are in \path{results/profiling/} and \path{results/chips/}.
+The script \path{scripts/plot-report-q4.py} generates Figure~\ref{fig:q4-tradeoffs} from both CSVs. The sampler and guidance runs are in \path{results/samplers-guidance/}. Streaming data are in \path{results/combined.csv}. The interval sweep is in \path{results/feature-reuse/sweep.csv}. Profiling records are in \path{results/profiling/} and \path{results/chips/}.
 
 The README also documents matched controls at seed 43 on the shop-sign and hands prompts. In this two-prompt run, last-block Taylor and the full Taylor implementation both used 17 full steps and gave mean LPIPS of 0.063 and 0.074, respectively. At 18 full steps, VDE and linear velocity extrapolation both gave mean LPIPS of about 0.13.
 

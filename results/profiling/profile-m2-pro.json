@@ -1,0 +1,396 @@
+{
+  "stages": {
+    "load": {
+      "seconds": 0.9476677919737995,
+      "active_before_gb": 0.0,
+      "active_after_gb": 8e-09,
+      "peak_gb": 8.624e-06
+    },
+    "encode_cold": {
+      "seconds": 2.4163375832140446,
+      "active_before_gb": 8e-09,
+      "active_after_gb": 1.768963848,
+      "peak_gb": 3.01380304
+    },
+    "encode_warm": {
+      "seconds": 2.196409124881029,
+      "active_before_gb": 1.768963848,
+      "active_after_gb": 1.861275424,
+      "peak_gb": 2.937336816
+    },
+    "after_freeing_text_encoder": {
+      "seconds": 5.00120222568512e-07,
+      "active_before_gb": 0.031498248,
+      "active_after_gb": 0.031498248,
+      "peak_gb": 0.0
+    },
+    "denoise_cold_1_step": {
+      "seconds": 5.090727207716554,
+      "active_before_gb": 0.015749128,
+      "active_after_gb": 2.196036628,
+      "peak_gb": 3.13767431
+    },
+    "baseline_before": {
+      "seconds": 51.29031704226509,
+      "active_before_gb": 2.196036616,
+      "active_after_gb": 2.196298848,
+      "peak_gb": 3.207759354
+    },
+    "decode_cold": {
+      "seconds": 0.7499326672405005,
+      "active_before_gb": 2.19629876,
+      "active_after_gb": 2.294212686,
+      "peak_gb": 2.762654796
+    },
+    "decode_warm": {
+      "seconds": 0.7239491660147905,
+      "active_before_gb": 2.293950542,
+      "active_after_gb": 2.293950542,
+      "peak_gb": 2.763960658
+    },
+    "baseline_after": {
+      "seconds": 51.90057225013152,
+      "active_before_gb": 2.294212686,
+      "active_after_gb": 2.294474918,
+      "peak_gb": 3.305937472
+    }
+  },
+  "chip_memory_gb": 17.179869184,
+  "weights": {
+    "text_encoder": {
+      "summary": {
+        "stored_gb": 2.262920448,
+        "quantized_gb": 2.04374016,
+        "unquantized_gb": 0.219180288,
+        "quantized_as_float16_gb": 7.26663168
+      },
+      "groups": {
+        "layers.*.mlp.gate_proj": 504299520,
+        "layers.*.mlp.up_proj": 504299520,
+        "layers.*.mlp.down_proj": 504299520,
+        "layers.*.self_attn.q_proj": 212336640,
+        "layers.*.self_attn.o_proj": 212336640,
+        "embed_tokens.weight": 194478080,
+        "layers.*.self_attn.k_proj": 53084160,
+        "layers.*.self_attn.v_proj": 53084160,
+        "embed_tokens.scales": 12154880,
+        "embed_tokens.biases": 12154880,
+        "layers.*.input_layernorm.weight": 184320,
+        "layers.*.post_attention_layernorm.weight": 184320,
+        "layers.*.self_attn.q_norm": 9216,
+        "layers.*.self_attn.k_norm": 9216,
+        "norm.weight": 5120,
+        "rotary_emb.inv_freq": 256
+      }
+    },
+    "transformer": {
+      "summary": {
+        "stored_gb": 2.180004864,
+        "quantized_gb": 2.179989504,
+        "unquantized_gb": 1.536e-05,
+        "quantized_as_float16_gb": 7.751073792
+      },
+      "groups": {
+        "single_transformer_blocks.*.attn.to_qkv_mlp_proj": 955514880,
+        "single_transformer_blocks.*.attn.to_out": 424673280,
+        "transformer_blocks.*.ff.linear_in": 159252480,
+        "transformer_blocks.*.ff_context.linear_in": 159252480,
+        "transformer_blocks.*.ff.linear_out": 79626240,
+        "transformer_blocks.*.ff_context.linear_out": 79626240,
+        "double_stream_modulation_img.linear.weight": 28311552,
+        "double_stream_modulation_txt.linear.weight": 28311552,
+        "transformer_blocks.*.attn.to_q": 26542080,
+        "transformer_blocks.*.attn.to_k": 26542080,
+        "transformer_blocks.*.attn.to_v": 26542080,
+        "transformer_blocks.*.attn.to_out": 26542080,
+        "transformer_blocks.*.attn.add_q_proj": 26542080,
+        "transformer_blocks.*.attn.add_k_proj": 26542080,
+        "transformer_blocks.*.attn.add_v_proj": 26542080,
+        "transformer_blocks.*.attn.to_add_out": 26542080,
+        "single_stream_modulation.linear.weight": 14155776,
+        "context_embedder.weight": 11796480,
+        "norm_out.linear.weight": 9437184,
+        "time_guidance_embed.linear_2.weight": 4718592,
+        "double_stream_modulation_img.linear.scales": 1769472,
+        "double_stream_modulation_img.linear.biases": 1769472,
+        "double_stream_modulation_txt.linear.scales": 1769472,
+        "double_stream_modulation_txt.linear.biases": 1769472,
+        "single_stream_modulation.linear.scales": 884736,
+        "single_stream_modulation.linear.biases": 884736,
+        "context_embedder.scales": 737280,
+        "context_embedder.biases": 737280,
+        "norm_out.linear.scales": 589824,
+        "norm_out.linear.biases": 589824,
+        "time_guidance_embed.linear_1.weight": 393216,
+        "time_guidance_embed.linear_2.scales": 294912,
+        "time_guidance_embed.linear_2.biases": 294912,
+        "x_embedder.weight": 196608,
+        "proj_out.weight": 196608,
+        "time_guidance_embed.linear_1.scales": 24576,
+        "time_guidance_embed.linear_1.biases": 24576,
+        "x_embedder.scales": 12288,
+        "x_embedder.biases": 12288,
+        "proj_out.scales": 12288,
+        "proj_out.biases": 12288,
+        "single_transformer_blocks.*.attn.norm_q": 5120,
+        "single_transformer_blocks.*.attn.norm_k": 5120,
+        "transformer_blocks.*.attn.norm_q": 1280,
+        "transformer_blocks.*.attn.norm_k": 1280,
+        "transformer_blocks.*.attn.norm_added_q": 1280,
+        "transformer_blocks.*.attn.norm_added_k": 1280
+      }
+    },
+    "vae": {
+      "summary": {
+        "stored_gb": 0.165078086,
+        "quantized_gb": 0.00118784,
+        "unquantized_gb": 0.163890246,
+        "quantized_as_float16_gb": 0.004194304
+      },
+      "groups": {
+        "decoder.up_blocks.*.resnets": 67325696,
+        "encoder.down_blocks.*.resnets": 41059328,
+        "encoder.mid_block.resnets.*": 18886656,
+        "decoder.mid_block.resnets.*": 18886656,
+        "decoder.up_blocks.*.upsamplers": 10619392,
+        "encoder.down_blocks.*.downsamplers": 6194944,
+        "encoder.mid_block.attentions.*": 595968,
+        "decoder.mid_block.attentions.*": 595968,
+        "encoder.conv_out.weight": 589824,
+        "decoder.conv_in.weight": 294912,
+        "quant_conv.weight": 8192,
+        "encoder.conv_in.weight": 6912,
+        "decoder.conv_out.weight": 6912,
+        "post_quant_conv.weight": 2048,
+        "encoder.conv_norm_out.bias": 1024,
+        "encoder.conv_norm_out.weight": 1024,
+        "decoder.conv_in.bias": 1024,
+        "encoder.conv_in.bias": 256,
+        "decoder.conv_norm_out.bias": 256,
+        "decoder.conv_norm_out.weight": 256,
+        "bn.running_mean": 256,
+        "bn.running_var": 256,
+        "encoder.conv_out.bias": 128,
+        "quant_conv.bias": 128,
+        "post_quant_conv.bias": 64,
+        "decoder.conv_out.bias": 6
+      }
+    }
+  },
+  "prompt_tokens": [
+    42,
+    57,
+    40,
+    40,
+    37,
+    13
+  ],
+  "embed_shape": [
+    1,
+    512,
+    7680
+  ],
+  "baseline_before_denoise_s": 51.2851729975082,
+  "profile_block": {
+    "denoise_s": 52.71646904014051,
+    "paths": {
+      "transformer/single_block": {
+        "seconds": 41.68737513246015,
+        "calls": 400,
+        "macs": 0,
+        "transient_mb": 405.80609
+      },
+      "transformer/double_block": {
+        "seconds": 10.54756775079295,
+        "calls": 100,
+        "macs": 0,
+        "transient_mb": 453.013556
+      },
+      "transformer": {
+        "seconds": 0.4734048265963793,
+        "calls": 20,
+        "macs": 0,
+        "transient_mb": 420.123658
+      }
+    }
+  },
+  "profile_op": {
+    "denoise_s": 53.208320123609155,
+    "paths": {
+      "transformer/single_block/attention/linear": {
+        "seconds": 35.06186812138185,
+        "calls": 800,
+        "macs": 75376676044800,
+        "transient_mb": 84.934656
+      },
+      "transformer/double_block/feed_forward/linear": {
+        "seconds": 6.280152580700815,
+        "calls": 400,
+        "macs": 13045963161600,
+        "transient_mb": 37.748736
+      },
+      "transformer/single_block/attention/dot_product": {
+        "seconds": 3.0258120796643198,
+        "calls": 400,
+        "macs": 5798205849600,
+        "transient_mb": 9.437196
+      },
+      "transformer/double_block/attention/linear": {
+        "seconds": 2.965869585983455,
+        "calls": 800,
+        "macs": 5798205849600,
+        "transient_mb": 6.291456
+      },
+      "transformer/single_block/attention/rope": {
+        "seconds": 1.7147775767371058,
+        "calls": 400,
+        "macs": 0,
+        "transient_mb": 169.869312
+      },
+      "transformer/single_block/attention": {
+        "seconds": 1.506206679623574,
+        "calls": 400,
+        "macs": 0,
+        "transient_mb": 188.74368
+      },
+      "transformer/double_block/attention/dot_product": {
+        "seconds": 0.7575742900371552,
+        "calls": 100,
+        "macs": 1449551462400,
+        "transient_mb": 9.437184
+      },
+      "transformer/double_block/attention/rope": {
+        "seconds": 0.43291833717375994,
+        "calls": 100,
+        "macs": 0,
+        "transient_mb": 62.912512
+      },
+      "transformer/double_block/attention": {
+        "seconds": 0.36163712199777365,
+        "calls": 100,
+        "macs": 0,
+        "transient_mb": 56.610812
+      },
+      "transformer/single_block": {
+        "seconds": 0.3265459588728845,
+        "calls": 400,
+        "macs": 0,
+        "transient_mb": 198.180864
+      },
+      "transformer/linear": {
+        "seconds": 0.269558128900826,
+        "calls": 180,
+        "macs": 261111152640,
+        "transient_mb": 6.5536
+      },
+      "transformer/double_block/feed_forward": {
+        "seconds": 0.26106858579441905,
+        "calls": 200,
+        "macs": 0,
+        "transient_mb": 62.91456
+      },
+      "transformer/double_block": {
+        "seconds": 0.17743404395878315,
+        "calls": 100,
+        "macs": 0,
+        "transient_mb": 66.060288
+      },
+      "transformer": {
+        "seconds": 0.060458699241280556,
+        "calls": 20,
+        "macs": 0,
+        "transient_mb": 22.990854
+      }
+    }
+  },
+  "baseline_after_denoise_s": 51.89766208361834,
+  "eval_granularity": {
+    "step": {
+      "step_s": 5.173561950214207,
+      "peak_gb": 3.305935384
+    },
+    "pass": {
+      "step_s": 5.107398150209337,
+      "peak_gb": 3.519923172
+    },
+    "block": {
+      "step_s": 5.124338458105922,
+      "peak_gb": 2.771030748
+    },
+    "linear": {
+      "step_s": 5.213147883489728,
+      "peak_gb": 2.715399302
+    }
+  },
+  "quantized_layers": {
+    "single.to_qkv_mlp_proj": {
+      "shape": [
+        27648,
+        3072
+      ],
+      "bits": 4,
+      "quantized_call_s": 0.06356662465259433,
+      "quantized_call_transient_mb": 84.934656,
+      "dequantize_s": 0.008777291979640722,
+      "dequantize_transient_mb": 169.869312,
+      "plain_float16_call_s": 0.06216049985960126,
+      "plain_float16_call_transient_mb": 84.934656,
+      "float16_weight_mb": 169.869312
+    },
+    "single.to_out": {
+      "shape": [
+        3072,
+        12288
+      ],
+      "bits": 4,
+      "quantized_call_s": 0.02689741738140583,
+      "quantized_call_transient_mb": 9.437184,
+      "dequantize_s": 0.004054583143442869,
+      "dequantize_transient_mb": 75.497472,
+      "plain_float16_call_s": 0.024231625255197287,
+      "plain_float16_call_transient_mb": 9.437184,
+      "float16_weight_mb": 75.497472
+    }
+  },
+  "text_token_sweep": {
+    "512": {
+      "step_s": 5.151710055458049,
+      "peak_gb": 3.305937424
+    },
+    "256": {
+      "step_s": 4.337018749987085,
+      "peak_gb": 3.415961924
+    },
+    "128": {
+      "step_s": 3.709546846958498,
+      "peak_gb": 3.31731486
+    },
+    "64": {
+      "step_s": 3.6296494028841457,
+      "peak_gb": 3.307487532
+    },
+    "32": {
+      "step_s": 3.4200568470793464,
+      "peak_gb": 3.354409796
+    }
+  },
+  "resolution_sweep": {
+    "256": {
+      "step_s": 2.5237471947136023,
+      "peak_gb": 3.239121772
+    },
+    "384": {
+      "step_s": 3.4978120691763857,
+      "peak_gb": 3.27804264
+    },
+    "512": {
+      "step_s": 5.035667958358924,
+      "peak_gb": 3.305820688
+    },
+    "768": {
+      "step_s": 10.109882471772531,
+      "peak_gb": 3.578143248
+    }
+  },
+  "max_rss_gb": 1.254916096
+}
