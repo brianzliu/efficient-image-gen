@@ -308,7 +308,7 @@ The benchmarks use a small set of development prompts, with one timing per promp
 
 Among the training-free methods we tested on Apple Silicon, fixed-interval Taylor forecasting gave the best balance of speed and quality. Running the full transformer on 17 of 50 steps gave $2.68$--$2.88\times$ speedups with LPIPS of 0.048, compared with 0.136 for 17-step Euler. At a similar computational budget, this fixed schedule was closer to the reference than the calibrated schedules, other forecasters, and higher-order samplers we tested, and guidance policies saved far fewer transformer passes. Most of the remaining quality loss came from 4-bit weights rather than forecasting. Taylor forecasting with BF16 weights and layer streaming ran $2.90\times$ faster than the resident BF16 reference, and streaming reduced peak MLX allocation from 10.77 to 1.95 GB without changing the images.
 
-In Quarter 2, we will test whether an adaptive refresh rule, which recomputes sooner when the image changes quickly, can beat a tuned fixed schedule. We will evaluate it with more prompts and seeds, and add human checks of details such as object counts and lettering.
+In Quarter 2, we will investigate how much training-free methods, used together, can reduce warm generation time and peak memory for FLUX.2 Klein on a 16 GB laptop within a fixed quality budget, and which combinations add up and which interfere. Candidates include an adaptive refresh rule that recomputes sooner when the image changes quickly, trimming unused text padding, and layer streaming. We will evaluate them with more prompts and seeds, and add human checks of details such as object counts and lettering.
 
 \subsection*{Reproducibility}
 
