@@ -11,57 +11,55 @@
 
 \begin{document}
 
-{\LARGE\bfseries Quarter 2 Project Schedule}\par\smallskip
-{\large Training-Free Acceleration of Image Generation on Apple Silicon}\par\medskip
-Group D38 \enspace\textbar\enspace Mentor: Zhijian Liu\par\medskip
+{\LARGE\bfseries Quarter 2 project schedule}\par\medskip
 
 \small
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.86in} YYYY@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.8in} YYYY@{}}
 \toprule
-\textbf{Week} & \textbf{Brian Liu} & \textbf{Alexander Takamoto} & \textbf{Edward Zhang} & \textbf{Alan Xia} \\
- & (C) Guidance, memory, and adherence review & (A) Full steps & (D) Combination and analysis & (B) Text tokens and timing \\
+\textbf{Week} & \textbf{Alexander Takamoto} & \textbf{Alan Xia} & \textbf{Brian Liu} & \textbf{Edward Zhang} \\
+ & (A) Full steps & (B) Text tokens and timing & (C) Guidance, memory, and the human check & (D) Combination and analysis \\
 \midrule
-\textbf{1}\newline Set up &
-Write the blinded prompt-adherence review form. Test whether an OCR model reads lettering reliably. &
-Implement adaptive refresh. Check that its signal varies across prompts and seeds. &
-Write 12 development and 30 held-out prompts, five per category. Confirm the quality levels with the mentor. &
-Implement text trimming. Check that the distilled Klein model runs in MFLUX. \\
+\textbf{1}\newline Setup &
+Implement adaptive refresh and confirm that its signal varies across prompts and seeds, since the TeaCache signal did not. &
+Implement text trimming. Confirm that the distilled Klein 4B model runs in our pipeline. &
+Write the blinded prompt-adherence review form. Test whether an optical character recognition model reads lettering reliably. &
+Write 12 development and 30 held-out prompts, five held-out prompts per category. Write logging run scripts and generate \texttt{ref} images. Confirm the quality levels with the mentor. \\
 \midrule
-\textbf{2}\newline Cost studies &
-Run the guidance study: three interval cutoffs and two adaptive thresholds. &
-Run the full-steps study. Tune adaptive refresh to match refreshing every third step. &
-Build the analysis code for curves, frontiers, interference, and bootstrap intervals. Test it on Quarter 1 data. &
-Run the text-token study, checking lettering and counting prompts. Calibrate the cost model's time prediction. \\
+\textbf{2}\newline Stage 1 &
+Run the full-steps study. Tune adaptive refresh on development seed 1 to match the quality of refreshing every third step. &
+Run the text-token study, with attention to lettering and counting prompts. Calibrate the cost model on the timing M1 Pro and set the rotated run order. &
+Run the guidance study with limited-interval guidance at three cutoffs and adaptive guidance at two thresholds. &
+Build the analysis code for curves, frontiers, interference, and bootstrap intervals, and test it on Quarter 1 data. \\
 \midrule
-\textbf{3}\newline Frontiers &
-Run the memory study: streaming, 8-bit, 4-bit, and the buffer limit. Check that streaming keeps images identical. &
-Finish the full-steps curves and test H4. &
-Plot each cost's curves and frontier. Pick the best method for each cost and the frontier settings for the search. &
-Time the frontier settings from every study on the M1 Pro. Report where the cost model is off by over 10\%. \\
+\textbf{3}\newline Stage 1 &
+Finish the full-steps curves. Test on development seed 2 whether adaptive refresh is at least 15\% faster than refreshing every third step (H4). &
+Time the frontier settings from each study on the M1 Pro as they are posted, and compare them with the cost model. &
+Run the memory study with layer streaming, 8-bit and 4-bit weights, and the MLX buffer limit. Review frontier images for prompt adherence. &
+Plot each cost's speed--quality curve and frontier. Using the adherence pass rates, choose the best method for each cost and the frontier settings for the search. \\
 \midrule
-\textbf{4}\newline Combine &
-Review frontier and combination images for prompt adherence. &
-Run the 12-combination search on the untimed laptops. &
-Run the stack and remove-one configurations. Measure interference for H3. &
-Time the stack and remove-one configurations on the M1 Pro. Test whether run order and heat shift timings, and set the held-out run order. \\
+\textbf{4}\newline Stage 2 &
+Run part of the search, about 12 combinations in all, as untimed runs on the second M1 Pro and the M2 Pro. &
+Time the stack, remove-one, and search configurations on the M1 Pro. &
+Review the stack, remove-one, and search images for prompt adherence. &
+Run the stack, the remove-one runs, and the rest of the search. Compute quality and time interference for H3. \\
 \midrule
-\textbf{5}\newline Choose winners &
-Run the memory methods on the best combination. Find the best configuration under each memory limit. &
-Inspect search combinations that miss the quality budget and find which full-steps setting causes the loss. Check the distilled model's settings on development prompts. &
-Pick the best combination and compare it with the stack. Freeze all winners with the mentor. &
-Time the search configurations. Profile \texttt{ref} at 1024 $\times$ 1024. Start timing held-out runs. \\
+\textbf{5}\newline Stage 2 &
+Prepare the distilled 4-step model for the held-out test. After the settings are fixed, start held-out seeds 2 and 3 on the untimed laptops. &
+Profile \texttt{ref} at 1024 $\times$ 1024 and check that step time stays linear in tokens. After the settings are fixed, start timing held-out seed 1. &
+Check whether layer streaming stays less than 5\% slower than resident weights on the stack and the best combination (H3). &
+Choose the best combination, the fastest within the main budget, and compare it with the stack. Fix all chosen settings before any held-out run. \\
 \midrule
-\textbf{6}\newline Held-out test &
-Run the blinded review of held-out images with two reviewers and report agreement. &
-Run the remaining held-out seeds on the other laptops. Collect failure cases. &
-Test H1 and H2 with bootstrap intervals and summarize H3. Draft the results section. &
-Run the 1024 $\times$ 1024 subset. Repeat some timings to measure noise. Check whether streaming became the bottleneck. \\
+\textbf{6}\newline Stages 3 and 4 &
+Finish held-out seeds 2 and 3 and collect failure cases from each prompt category. &
+Finish held-out timing and repeat some timings to measure noise. Run the 1024 $\times$ 1024 check on six held-out prompts at one seed. &
+Run the blinded review of every held-out image. Report the best configuration under no limit, 2 GB, and 1.5 GB. &
+Run the held-out test. Test H1 and H2 with bootstrap intervals, summarize H3, and draft the results section. \\
 \midrule
 \textbf{7}\newline Deliverables &
-Build the project website with side-by-side comparisons and speed--quality curves. &
-Make paired image grids and the quality-level and memory-limit table. &
-Finish the report with the results and limitations. &
-Write up the 1024 $\times$ 1024 results. Package the local demo, with per-trial data and reproduction commands. \\
+Make the per-cost speed--quality curves, the stack chart, and the paired image grids. Package the local demo. &
+Write up the 1024 $\times$ 1024 results. Publish per-trial data, run manifests, and reproduction commands. &
+Build the project website with side-by-side image comparisons and the speed and memory tradeoffs. &
+Finish the technical report with the results, the quality-level and memory-limit table, and the limitations. \\
 \bottomrule
 \end{tabularx}
 

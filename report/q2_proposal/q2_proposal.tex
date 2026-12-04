@@ -71,17 +71,17 @@ These comparisons leave two gaps. First, published speedups do not tell us wheth
 Our reference, \texttt{ref}, is the model as released: 50 full steps with BF16 weights. Our best Quarter 1 configuration was Taylor forecasting refreshed every third step, $2.90\times$ faster than \texttt{ref} with LPIPS 0.075. We will compare two kinds of combination. The \emph{stack} adds the best method for each cost, one cost at a time. The \emph{best combination} is the fastest combination found by a wider search, which may use settings that are not the best on their own.
 
 \begin{enumerate}
-    \item[\textbf{H1}] \textbf{Combining beats any single method.} The best combination will be at least 15\% faster than the best single method, within the same quality budget. Our estimate comes from trimming text tokens. With 64 kept tokens, each pass processes $(1024+64)/(1024+512) = 0.71$ of the tokens, which matches the 30\% saving we measured.
+    \item[\textbf{H1}] \textbf{Combining outperforms any single method.} The best combination will be at least 15\% faster than the best single method, within the same quality budget. Our estimate comes from trimming text tokens. With 64 kept tokens, each pass processes $(1024+64)/(1024+512) = 0.71$ of the tokens, which matches the 30\% saving we measured.
     \item[\textbf{H2}] \textbf{The best combination is not just the best parts.} The best combination will be faster than the stack at the same quality. Methods share one quality budget, so a combination can do better by spending it differently. For example, refreshing every second step instead of every third would leave more room for trimming tokens.
     \item[\textbf{H3}] \textbf{Methods that cut different costs keep their savings.} When stacked, methods that cut different costs will keep their separate time savings, and streaming will stay less than 5\% slower than resident weights. Methods that change the same denoising rounds, such as step and guidance methods, will lose part of their savings or quality.
-    \item[\textbf{H4}] \textbf{Adaptive refresh beats a fixed schedule.} At the same quality as refreshing every third step, adaptive refresh will be at least 15\% faster.
+    \item[\textbf{H4}] \textbf{Adaptive refresh outperforms a fixed schedule.} At the same quality as refreshing every third step, adaptive refresh will be at least 15\% faster.
 \end{enumerate}
 
 \subsection{Experiment}
 
 The experiment has four stages. Stages 1 and 2 use 12 development prompts at two seeds each. Stage 3 uses 30 new prompts, and Stage 4 reruns a subset of them at a higher resolution.
 
-\textbf{Stage 1: one study per cost.} Each team member owns one or two costs from Table~\ref{tab:costs}. They run every method and setting for their cost by itself, with all other methods off, and score the images against \texttt{ref}. Each study produces a speed--quality curve for every method. We keep the \emph{frontier}: the settings that no other setting beats on both speed and quality. Streaming produces the same images as keeping weights in memory, so it only needs time and memory measurements. This stage answers how much each method can save alone.
+\textbf{Stage 1: one study per cost.} Each team member owns one or two costs from Table~\ref{tab:costs}. They run every method and setting for their cost by itself, with all other methods off, and score the images against \texttt{ref}. Each study produces a speed--quality curve for every method. We keep the \emph{frontier}: the settings that no other setting outperforms on both speed and quality. Streaming produces the same images as keeping weights in memory, so it only needs time and memory measurements. This stage answers how much each method can save alone.
 
 \textbf{Stage 2: combine.} Stage 2 has three parts.
 \begin{enumerate}
