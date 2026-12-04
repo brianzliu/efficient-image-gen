@@ -12,56 +12,56 @@
 \begin{document}
 
 {\LARGE\bfseries Quarter 2 Project Schedule}\par\smallskip
-{\large Adaptive Image Generation on Apple Silicon}\par\medskip
+{\large Training-Free Acceleration of Image Generation on Apple Silicon}\par\medskip
 Group D38 \enspace\textbar\enspace Mentor: Zhijian Liu\par\medskip
 
 \small
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.86in} YYYY@{}}
 \toprule
 \textbf{Week} & \textbf{Brian Liu} & \textbf{Alexander Takamoto} & \textbf{Edward Zhang} & \textbf{Alan Xia} \\
- & Design and analysis & Taylor refresh policy & Samplers and evaluation & Profiling and demo \\
+ & (C) Guidance, memory, and adherence review & (A) Full steps & (D) Combination and analysis & (B) Text tokens and timing \\
 \midrule
-\textbf{1}\newline Setup &
-Write seven development and 30 test prompts. Draft the comparison protocol. &
-Instrument Taylor residuals and errors at full steps. &
-Reproduce full-50 and full-17 Euler. Verify scores on our Quarter 1 benchmark images. &
-Reserve Mac test windows. Record baseline latency and memory. \\
+\textbf{1}\newline Set up &
+Write the blinded prompt-adherence review form. Test whether an OCR model reads lettering reliably. &
+Implement adaptive refresh. Check that its signal varies across prompts and seeds. &
+Write 12 development and 30 held-out prompts, five per category. Confirm the quality levels with the mentor. &
+Implement text trimming. Check that the distilled Klein model runs in MFLUX. \\
 \midrule
-\textbf{2}\newline Baselines &
-Screen 17, 30, 50, and 70 full steps and record which budget to use. &
-Sweep fixed intervals 2--5 and plot latency against reference distance. &
-Compare Euler, UniPC, and DPM-Solver++ 2M. Select the reduced-step control. &
-Profile fixed intervals. Record memory use, temperature, and trial times. \\
+\textbf{2}\newline Cost studies &
+Run the guidance study: three interval cutoffs and two adaptive thresholds. &
+Run the full-steps study. Tune adaptive refresh to match refreshing every third step. &
+Build the analysis code for curves, frontiers, interference, and bootstrap intervals. Test it on Quarter 1 data. &
+Run the text-token study, checking lettering and counting prompts. Calibrate the cost model's time prediction. \\
 \midrule
-\textbf{3}\newline Adaptive policy &
-Draft the benchmark run matrix and paired analysis notebook. &
-Implement the latent-change signal, threshold, and refresh cap. &
-Log refresh decisions and verify that refreshing at every step matches full sampling. &
-Implement text-padding trimming and time 64 and 128 kept tokens. Measure signal-computation costs. \\
+\textbf{3}\newline Frontiers &
+Run the memory study: streaming, 8-bit, 4-bit, and the buffer limit. Check that streaming keeps images identical. &
+Finish the full-steps curves and test H4. &
+Plot each cost's curves and frontier. Pick the best method for each cost and the frontier settings for the search. &
+Time the frontier settings from every study on the M1 Pro. \\
 \midrule
-\textbf{4}\newline Lock settings &
-Review quality gates with the mentor. Freeze the analysis plan and seeds. &
-Tune constant and noise-dependent thresholds. Freeze both Taylor policies. &
-Check fallback behavior. Prepare a blinded form for counts, text, and defects. &
-Score trimmed padding on development prompts and lock the token count. Finalize the timed-run order. \\
+\textbf{4}\newline Combine &
+Review frontier and combination images for prompt adherence. &
+Run half of the 12-combination search. &
+Run the stack and remove-one configurations. Measure interference for H3. &
+Time the stack and remove-one configurations on the M1 Pro. \\
 \midrule
-\textbf{5}\newline Held-out runs &
-Queue reference and reduced-step runs. Check all 90 prompt--seed pairs. Queue the 1024 $\times$ 1024 subset. &
-Generate fixed and adaptive outputs. Audit refresh logs against locked settings. &
-Score the four configurations. Randomize paired images for review. &
-Build a local demo of the reference and locked Taylor modes. Log thermal and memory conditions, and repeat timings on a subset. \\
+\textbf{5}\newline Choose winners &
+Run the memory methods on the best combination. Find the best configuration under each memory limit. &
+Run the other half of the search. Check the distilled model's settings on development prompts. &
+Pick the best combination and compare it with the stack. Freeze all winners with the mentor. &
+Time the search configurations. Start timing held-out runs, one seed per prompt. \\
 \midrule
-\textbf{6}\newline Analysis &
-Compute paired latency and quality differences with prompt-level bootstrap intervals. &
-Inspect adaptive runs with worse scores or slower times. Summarize failure modes. &
-Coordinate two reviewers. Summarize agreement and prompt-specific errors. &
-Run the combined configuration with trimmed padding and layer streaming on a held-out subset. Plot latency, memory, and timing variation. \\
+\textbf{6}\newline Held-out test &
+Run the blinded review of held-out images with two reviewers and report agreement. &
+Run the remaining held-out seeds on the other laptops. Collect failure cases. &
+Test H1 and H2 with bootstrap intervals and summarize H3. Draft the results section. &
+Repeat a subset of timings to measure run-to-run noise. Check whether streaming became the bottleneck. \\
 \midrule
 \textbf{7}\newline Deliverables &
-Finish the report with the final comparisons and limitations. &
-Document the selected policies and provide demo configuration examples. &
-Package prompts, manifests, scores, and reproduction commands. &
-Verify the reference and Taylor modes in a reproducible demo run. \\
+Build the project website with side-by-side comparisons and speed--quality curves. &
+Make paired image grids and the quality-level and memory-limit table. &
+Finish the report with the results and limitations. &
+Package the local demo, with per-trial data and reproduction commands. \\
 \bottomrule
 \end{tabularx}
 

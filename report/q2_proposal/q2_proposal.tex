@@ -3,7 +3,7 @@
 \documentclass[12pt,letterpaper]{article}
 \usepackage{style/dsc180reportstyle}
 
-\title{Quarter 2 Project Proposal \\[3pt] Adaptive Image Generation on Apple Silicon}
+\title{Quarter 2 Project Proposal \\[3pt] Training-Free Acceleration of Image Generation on Apple Silicon}
 
 \author{Brian Liu \\
   {\tt bzl002@ucsd.edu} \\\And
@@ -21,66 +21,169 @@
 
 \section{Context and motivation}
 
-Creating an image from a text prompt usually takes several tries. A person might adjust a description, inspect the output, and repeat until the image matches what they had in mind. Running the generator locally lets them keep prompts and images on their own machine. On a laptop, however, each round can take minutes even when the model fits in memory.
+Creating an image from a text prompt usually takes several tries. A person writes a description, looks at the result, adjusts the wording, and repeats until the picture matches what they had in mind. Running the image generator on their own laptop keeps prompts and images private and costs nothing per image. On a laptop, however, each try can take five minutes, and the model can use most of the machine's memory.
 
-An image generator starts with noise and gradually refines it into a picture. Each round of refinement uses a large neural network to decide what to change. In our Quarter 1 experiments, we found that these repeated evaluations accounted for most of the generation time on an Apple M1 Pro laptop. We used a prediction based on earlier model calculations for some of the refinement steps. With this approach, the open FLUX.2 Klein Base image model, using 4-bit weights, generated an image in about two minutes on average, down from over five minutes. Simply running fewer refinement steps took a similar amount of time, but its images differed more from those produced with every step.
+An image generator starts from random noise and refines it into a picture over many rounds. Each round runs a large neural network. In Quarter 1, we measured where the time and memory go on Apple laptops and found three separate costs: how many times the network runs, how much text and image data it processes each time, and how much memory its weights take. We found a fix that works for each. Predicting some rounds instead of computing them made generation almost three times faster. Dropping unused padding after the prompt made each round about 30\% faster. Loading the network one piece at a time cut peak memory from about 11 GB to 2 GB.
 
-We want to find out when the model can safely rely on a prediction and when it needs to recompute. If the system can make that decision cheaply, people can try more prompts on a laptop within the same amount of time. If the extra check costs too much, the experiments will show when a simpler fixed schedule is a better choice. Our measurements also point to two other costs that we will reduce. Each refinement step still processes a long block of mostly empty padding after the prompt, and the model's weights take up much of a laptop's memory. Our goal is a combined method that cuts each of these costs while keeping image quality.
+Each of these results was measured separately, and we do not yet know how far they can go, alone or together. Some combinations interfered in Quarter 1. Merging similar parts of the image saved half as much time when added to our best prediction method as it did on its own. In Quarter 2, we will compare several methods for each cost, combine the best of them, and search for the best combination overall. A configuration that is four times faster would let someone try four prompts in the time one takes today. The results will also show which settings to choose on laptops with less memory. Because all of these methods work without retraining, they apply to an existing model as released.
 
 \section{Problem statement and proposed methods}
 
-\subsection{Research question and hypotheses}
+\subsection{Cost model and research question}
 
-Our research question is: can an adaptive Taylor refresh policy lower warm generation time relative to a tuned fixed interval at comparable image quality? We start with the same 4-bit FLUX.2 Klein Base 4B checkpoint, MLX pipeline, 512 $\times$ 512 resolution, guidance scale 3.5, and 50-update flow-matching Euler schedule used in our Quarter 1 experiments \citep{bfl2026kleinbase4b}. A refresh runs the full transformer and stores its features. On the intervening steps, first-order Taylor forecasting extrapolates features from the two latest refreshes, and the sampler continues updating the image latent at each step \citep{Liu_2025_ICCV}.
+We use the open FLUX.2 Klein Base 4B model in MLX with the settings from Quarter 1: 512 $\times$ 512 images, guidance scale 3.5, and a 50-update flow-matching Euler schedule \citep{bfl2026kleinbase4b}. Our Quarter 1 profiling found that denoising takes about 99\% of generation time on both an M1 Pro and an M2 Pro. Every transformer block took about the same time, and step time grew roughly linearly with the number of tokens, at about 4 ms per token per step. The denoising time of one image is therefore approximately
+\[
+    T_{\text{denoise}} \approx c \cdot N_{\text{full}} \cdot B \cdot (n_{\text{img}} + n_{\text{txt}}),
+\]
+where $N_{\text{full}}$ is the number of full transformer steps, $B \in \{1, 2\}$ is the number of classifier-free guidance branches evaluated per step, $n_{\text{img}}$ and $n_{\text{txt}}$ are the image and text tokens in each pass, and $c$ depends on the chip and on the weight format. At 512 $\times$ 512, $n_{\text{img}} = 1024$ and $n_{\text{txt}} = 512$. Peak memory depends instead on the weight format and on whether all weights stay in memory.
 
-Our Quarter 1 results motivate both parts of this question. In those experiments, Taylor forecasting with a refresh every third step, or 17 full steps out of 50, reached a mean LPIPS of 0.048 against the 50-step reference image, where lower is closer. Running only 17 Euler steps took a similar time but reached 0.136. Our SpeCa-style variant, which checks forecasts before using them, reached 0.035 but took about 19\% longer than Taylor forecasting. Our Quarter 1 sweep with BF16 weights also showed that refreshing less often, with 13 or 10 full steps, was faster but moved further from the reference. TaylorSeer provides the forecasting rule, SpeCa checks predicted features, and RA-CFGCache estimates risk under classifier-free guidance \citep{Liu_2025_ICCV,Liu_2025,liu2026racfgcache}. TeaCache is the closest prior work to our proposed rule. It refreshes once the accumulated change in the first block's timestep-modulated input crosses a calibrated threshold \citep{liu2025teacache}. In our Quarter 1 test at 17 full steps, this signal was nearly the same for every prompt, so TeaCache behaved like a fixed schedule. With Taylor forecasting on its schedule, it gave mean LPIPS of 0.107, compared with 0.073 for the fixed interval. Our proxy instead measures how far the latent has moved since the last refresh and lets the threshold depend on the noise level. An adaptive rule only helps if its signal varies across prompts and seeds, so we will check this before tuning. The open question is whether an inexpensive decision rule pays for itself on Apple Silicon when compared with a fixed interval tuned to the same quality target.
+This gives four separate costs: full steps, guidance passes, text tokens, and memory. Table~\ref{tab:costs} lists the methods we will compare for each cost. Any training-free method that cuts one of these costs fits the study, so we can add methods as we learn more.
 
-Our primary hypothesis is that an adaptive interval will reduce median paired warm latency by at least 15\% relative to the tuned fixed interval while meeting the quality and memory limits below. We will first lock the step budget, then tune the fixed interval and the adaptive policy as separate subgoals.
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabular}{p{0.95in}p{2.75in}p{2.05in}}
+\toprule
+Cost & Methods and settings to compare & Quarter 1 evidence \\
+\midrule
+Full steps ($N_{\text{full}}$) & Taylor forecasting refreshed every 2, 3, 4, or 5 steps; damped second-order Taylor; adaptive refresh (new); UniPC with 17 or 25 steps; SpeCa-style verification & Taylor every 2, 3, or 4 steps: $2.1$, $2.9$, or $3.7\times$ faster, LPIPS 0.032, 0.075, or 0.101 \\
+Guidance passes ($B$) & Limited-interval guidance at three cutoffs; adaptive guidance at two thresholds & Cutoff at $\sigma = 0.84$ skips 24 of 100 passes; quality not yet scored against BF16 \\
+Text tokens ($n_{\text{txt}}$) & Keep 128 or 64 tokens, or trim to each prompt's length & Keeping 64: 30\% faster per step, quality unmeasured \\
+Memory & Layer streaming; 8-bit and 4-bit weights; MLX buffer limit & Streaming: peak 10.77 $\to$ 1.95 GB with identical images and no slowdown \\
+\bottomrule
+\end{tabular}
+\caption{The four costs, the methods we will compare for each, and their Quarter 1 results. LPIPS measures how different an image looks from the full-quality image (lower is closer).}
+\label{tab:costs}
+\end{table}
+
+The adaptive refresh rule is new. It recomputes when the latent has moved far enough since the last full step. At step $t$, with last full step $\tau$ and latent $z_t$, it refreshes when $\lVert z_t-z_\tau\rVert_2/(\lVert z_\tau\rVert_2+\varepsilon)$ exceeds a threshold $\theta(\sigma_t)$ that depends on the noise level $\sigma_t$, or when the gap reaches a cap.
+
+Our research question is: \emph{how much can training-free methods, alone and combined, reduce the warm generation time and peak memory of image generation models on Apple Silicon, while keeping image quality within a fixed budget?} We study it with FLUX.2 Klein Base 4B on 16 GB MacBooks, using the quality levels in Section~\ref{sec:eval}.
+
+\subsection{Prior work and the gap we address}
+
+Each method we build on was proposed and evaluated mostly on its own. TaylorSeer forecasts transformer features from earlier steps, and SpeCa checks forecasts before using them \citep{Liu_2025_ICCV,Liu_2025}. TeaCache and RA-CFGCache decide when to recompute based on an estimated change or error \citep{liu2025teacache,liu2026racfgcache}. UniPC reaches good images in fewer steps with a higher-order sampler \citep{zhao2023unipc}. Limited-interval and adaptive guidance skip the unconditional branch on some steps \citep{kynkaanniemi2024applyingguidancelimitedinterval,castillo2023adaptiveguidancetrainingfreeacceleration}. SVDQuant reduces weights to 4 bits using a low-rank component that absorbs outliers \citep{li2025svdquantabsorbingoutlierslowrank}. ToMA reduces the number of image tokens \citep{lu2025toma}. Each typically reports results against its own baseline, mostly on data-center GPUs. On-device work such as MobileDiffusion and Apple's Core ML port reaches phones and laptops by redesigning or converting the model, which requires retraining or a separate deployment path \citep{zhao2024mobilediffusioninstanttexttoimagegeneration,stable-diffusion-coreml-apple-silicon}. Black Forest Labs also released a distilled Klein 4B model that needs only 4 steps, but it is a separately trained model rather than a speedup for an existing one \citep{bfl2026klein4b}.
+
+These comparisons leave two gaps. First, published speedups do not tell us whether methods can be combined, and our Quarter 1 results show that they sometimes cannot. Token merging with ToMA cut time by 13\% alone but by only 6\% on top of Taylor forecasting. Using RA-CFGCache's choice of full steps with Taylor forecasting gave LPIPS 0.102, worse than Taylor's every-third-step schedule at 0.075 with the same 17 full steps. TeaCache's schedule behaved like a fixed schedule on our prompts and lost to a tuned fixed interval. Second, a laptop with unified memory changes the tradeoffs. Weights compete with everything else for 16 GB, so streaming them from disk becomes worthwhile. Streaming, however, only stays free while computation hides the disk reads. If other methods shorten computation enough, streaming may become the bottleneck. A data-center GPU benchmark would not reveal this. We address both gaps by comparing methods for each cost on the same laptops, prompts, and reference, and then combining them.
+
+\subsection{Hypotheses}
+
+Our reference, \texttt{ref}, is the model as released: 50 full steps with BF16 weights. Our best Quarter 1 configuration was Taylor forecasting refreshed every third step, $2.90\times$ faster than \texttt{ref} with LPIPS 0.075. We will compare two kinds of combination. The \emph{stack} adds the best method for each cost, one cost at a time. The \emph{best combination} is the fastest combination found by a wider search, which may use settings that are not the best on their own.
 
 \begin{enumerate}
-    \item \textbf{Choose the step budget.} Longer schedules may give forecasting more room to help, so we will measure how image quality changes with full denoising budgets of 17, 30, 50, and 70 updates on a development subset. We will keep 50 updates unless a longer budget measurably improves quality, and lock the budget before choosing the final fixed interval and adaptive thresholds. Each comparison will use a full-run reference at the locked budget with the same checkpoint. If the screen selects a budget other than 50, we will repeat the interval sweep at the new budget.
-    \item \textbf{Tune the fixed refresh interval.} Sweep intervals 2, 3, 4, and 5 with the same first-order Taylor predictor. Choose the fastest qualifying interval on the development prompts, then lock it before evaluating the test prompts.
-    \item \textbf{Tune the adaptive refresh interval.} Keep the same Taylor predictor and vary the gap between refreshes within each image. At step $t$, let $\tau$ be the last full step, $z_t$ the current latent, and $\sigma_t$ the current noise level. Start with a cheap proxy based on relative latent change $\lVert z_t-z_\tau\rVert_2/(\lVert z_\tau\rVert_2+\varepsilon)$, with a threshold that can depend on $\sigma_t$. Run the full transformer when the proxy crosses its threshold or the gap reaches a set cap. Tune the threshold and cap on development prompts. Compare a constant threshold with one that varies by denoising stage to test whether the extra complexity helps.
+    \item[\textbf{H1}] \textbf{Combining beats any single method.} The best combination will be at least 15\% faster than the best single method, within the same quality budget. Our estimate comes from trimming text tokens. With 64 kept tokens, each pass processes $(1024+64)/(1024+512) = 0.71$ of the tokens, which matches the 30\% saving we measured.
+    \item[\textbf{H2}] \textbf{The best combination is not just the best parts.} The best combination will be faster than the stack at the same quality. Methods share one quality budget, so a combination can do better by spending it differently. For example, refreshing every second step instead of every third would leave more room for trimming tokens.
+    \item[\textbf{H3}] \textbf{Methods that cut different costs keep their savings.} When stacked, methods that cut different costs will keep their separate time savings, and streaming will stay less than 5\% slower than resident weights. Methods that change the same denoising rounds, such as step and guidance methods, will lose part of their savings or quality.
+    \item[\textbf{H4}] \textbf{Adaptive refresh beats a fixed schedule.} At the same quality as refreshing every third step, adaptive refresh will be at least 15\% faster.
 \end{enumerate}
 
-\subsection{Targeting the profiled bottlenecks}
+\subsection{Experiment}
 
-Our Quarter 1 profiling of the 4-bit model on the M1 Pro found that, at 512 $\times$ 512, denoising takes about 99\% of generation time and that the time per step grows roughly linearly with the number of tokens, at about 4 ms per token. The denoising time of one image is therefore approximately proportional to
+The experiment has three stages. Stages 1 and 2 use 12 development prompts at two seeds each. Stage 3 uses 30 new prompts.
+
+\textbf{Stage 1: one study per cost.} Each team member owns one or two costs from Table~\ref{tab:costs}. They run every method and setting for their cost by itself, with all other methods off, and score the images against \texttt{ref}. Each study produces a speed--quality curve for every method. We keep the \emph{frontier}: the settings that no other setting beats on both speed and quality. Streaming produces the same images as keeping weights in memory, so it only needs time and memory measurements. This stage answers how much each method can save alone.
+
+\textbf{Stage 2: combine.} Stage 2 has three parts.
+\begin{enumerate}
+    \item \emph{Stack.} Starting from \texttt{ref}, we add the best method for each cost one at a time, in order of how much it saves alone: for example, \texttt{ref}, then Taylor forecasting, then trimming, then guidance, then streaming. We measure speed, memory, and quality after each addition. This shows how much each method adds in the combination, and whether it keeps the saving it had alone (H3).
+    \item \emph{Remove one.} From the full stack, we turn off each method in turn. This shows which methods matter in the combination and whether the order of the stack hid anything.
+    \item \emph{Search.} For each cost, we take two or three frontier settings near the quality budget, not just the best one, and try every combination of them, about 12 combinations in all. The fastest combination within the budget is the \emph{best combination}. Comparing it with the stack tests H2.
+\end{enumerate}
+Time is easy to predict from the number of passes and tokens a run uses, so we rank settings by time predicted from the cost model, calibrated on the M1 Pro. We measure the real time of every stack, remove-one, and search configuration, and of the frontier settings from Stage 1. We do not change a chosen setting after seeing held-out results.
+
+\emph{Measuring interference.} For two methods $a$ and $b$ on the same prompt and seed $i$, we compare four runs: neither method (0), $a$ only, $b$ only, and both ($ab$). If the methods do not interfere, their time savings multiply. The time interference is how far the combined run lands from that prediction:
 \[
-    N_{\text{full}} \cdot B \cdot (n_{\text{img}} + n_{\text{txt}}),
+    I^{T}_{ab,i} = \log\frac{T_{ab,i}\,T_{0,i}}{T_{a,i}\,T_{b,i}}.
 \]
-where $N_{\text{full}}$ is the number of full steps, $B \in \{1, 2\}$ the number of guidance branches evaluated, and $n_{\text{img}}$ and $n_{\text{txt}}$ the image and text tokens in each pass. Refresh scheduling reduces $N_{\text{full}}$.
+It is zero when the methods do not interfere and positive when the combination is slower than predicted. For example, if \texttt{ref} takes 340 s, Taylor alone 117 s, and trimming alone 238 s, the predicted combined time is $340 \times (117/340) \times (238/340) \approx 82$ s. A measured 100 s would give $I^{T} = \log 1.22 \approx 0.20$, meaning the combination is 22\% slower than predicted. For quality, we compare each pair's LPIPS with that of its two parts. In Quarter 1, quality losses combined to less than their sum: Taylor forecasting alone gave LPIPS 0.075 and 8-bit weights alone gave 0.079, but together they gave 0.104, not 0.154. We report each interference averaged over prompts, with a bootstrap interval.
 
-Text padding is the cheapest additional target. Every pass processes 512 text tokens, but our prompts use only 37 to 57 of them. Keeping 64 text tokens reduced step time by 30\% in our profiling, but we did not check image quality, and the model normally sees the full padded sequence. We will measure quality with 64 and 128 kept tokens on the development prompts. If a setting passes the development quality gate, we will lock it and combine it with the locked Taylor policies.
-
-Memory is a separate bottleneck. With resident BF16 weights, our 50-step reference peaked at 10.77 GB of MLX allocation, which leaves little room on a 16 GB laptop. Layer streaming loads one transformer block's weights at a time from disk and prefetches the next. In our Quarter 1 experiments, it reduced this peak to 1.95 GB with BF16 Taylor forecasting, which was also $2.90\times$ faster than the resident reference, and it produced pixel-identical 4-bit images. Because streaming does not change the images, we will only time the locked policies with streaming on a held-out subset and record their peak memory.
+\textbf{Stage 3: test on new prompts.} The 30 held-out prompts, which we never use for tuning, run at three seeds each under seven configurations:
+\begin{enumerate}
+    \item \texttt{ref}, the model as released;
+    \item the best full-steps method alone;
+    \item the best guidance method alone;
+    \item the best text-token setting alone;
+    \item the stack;
+    \item the best combination, if it differs from the stack;
+    \item the distilled Klein 4B model with 4 steps, as a point of comparison from a separately trained model \citep{bfl2026klein4b}.
+\end{enumerate}
+The distilled model makes different images from \texttt{ref} by design, so we compare it on time, ImageReward, and prompt adherence, not on LPIPS. Finally, we run the memory methods on the best combination and report the best configuration under each memory limit: no limit, 2 GB, and 1.5 GB. In Quarter 1, streaming peaked at 1.95 GB with BF16 weights and 1.30 GB with 8-bit weights. 4-bit weights stayed under 1 GB but gave LPIPS 0.31 on their own, three times the main budget, so we do not set a 1 GB limit. With Taylor forecasting every third step, 8-bit weights gave LPIPS 0.104, just outside the main budget, so the 1.5 GB limit tests whether spending the budget differently can bring 8-bit weights within it. If no configuration meets the main budget under a limit, we report the closest one and by how much it misses.
 
 \subsection{Evaluation and success criteria}
+\label{sec:eval}
 
-Warm generation time is the time to generate one image after the weights are loaded and the model has been warmed up, covering prompt encoding, denoising, and decoding. For each prompt--seed pair $i$, let $T_{F,i}$ and $T_{A,i}$ be warm generation times under the selected fixed and adaptive policies. Let $L_{F,i}$ and $L_{A,i}$ be LPIPS distances to the matching full-run image, and $R_{F,i}$ and $R_{A,i}$ the ImageReward scores \citep{zhang2018lpips,xu2023imagereward}. Our proposed criteria for the primary test are
-\begin{align*}
-    \operatorname{median}_i(T_{A,i}/T_{F,i}) &\le 0.85, \\
-    \overline{L_A-L_F} &\le 0.010, \\
-    \overline{R_A-R_F} &\ge -0.05.
-\end{align*}
-Each criterion must hold for the conservative end of its 95\% bootstrap interval, which resamples prompts as groups. The upper bound of the median time ratio must be at most 0.85, the upper bound of the mean LPIPS difference at most 0.010, and the lower bound of the mean ImageReward difference at least $-0.05$.
-We will use a proposed development quality gate of mean LPIPS at most 0.090 and mean ImageReward within 0.05 of the full reference. The primary run will target peak MLX allocation at or below 6 GB under both Taylor policies. These thresholds are proposal targets. We will confirm them with our mentor before tuning and freeze them before opening the held-out results. If no fixed interval meets the development gate, we will report the latency and quality tradeoff across all intervals and count the primary target as unmet.
+\textbf{What we measure.} For every generated image, we record the following.
+\begin{center}
+\small
+\begin{tabular}{p{1.4in}p{3.6in}l}
+\toprule
+Measure & Question it answers & Better \\
+\midrule
+Warm time & How long one image takes once the model is loaded and warmed up, covering prompt encoding, denoising, and decoding & Lower \\
+Peak memory & The largest MLX allocation during generation & Lower \\
+LPIPS \citep{zhang2018lpips} & How different the image looks from the \texttt{ref} image with the same prompt and seed & Lower \\
+ImageReward \citep{xu2023imagereward} & How much a model trained on human preferences predicts people would like the image & Higher \\
+Prompt adherence & Whether a blinded reviewer finds the requested count, arrangement, and text correct & Higher \\
+\bottomrule
+\end{tabular}
+\end{center}
+LPIPS and ImageReward can miss errors a viewer would notice, such as five pears where the prompt asked for four, so we also check prompt adherence. Reviewing every development image by hand is too slow, so reviewers check the frontier settings, every combination in Stage 2, and every held-out image. For lettering prompts, we will test in week 1 whether an off-the-shelf OCR model reads the text reliably, and use it alongside the reviewer if it does.
 
-The four main comparisons are full sampling, a reduced-step sampler selected on the development set, the tuned fixed interval, and the adaptive policy. We will use paired prompts and seeds, warm up the model, rotate method order, and repeat a timing subset to estimate variation. End-to-end timing includes checking and any refreshes, and we will log full transformer evaluations, forecast steps, verifier time, and peak MLX allocation. We will report all paired differences with these bootstrap intervals. A blinded comparison on one preselected seed per held-out prompt will check visible defects and adherence to details such as counts, spatial relationships, and requested text. LPIPS and ImageReward will be reported alongside those judgments.
+\textbf{Quality levels.} We report results as speed--quality curves, so readers can see the speedup at any level of quality. To pick winners and state results in numbers, we use two levels, both compared with \texttt{ref}:
+\begin{itemize}
+    \item \emph{Strict}: mean LPIPS at most 0.05, for users who want images nearly identical to the original.
+    \item \emph{Main budget}: mean LPIPS at most 0.10, mean ImageReward at most 0.10 lower, and a prompt-adherence pass rate at most 5 percentage points lower.
+\end{itemize}
+All choices of ``best'' use the same rule: the fastest setting within the main budget. In Quarter 1, Taylor forecasting every third step had LPIPS 0.075 and an ImageReward 0.038 lower than \texttt{ref}, so the main budget leaves room to add methods. We will confirm these levels with our mentor and fix them before any held-out run. Our answer to the research question is the speedup and peak memory reached at each level, by single methods and by combinations.
 
-\subsection{Data, compute, and scope}
+\textbf{Success tests.} On each held-out prompt--seed pair $i$, we divide the warm times of two configurations. H1 holds if the best combination ($C$) and the best single method ($S$) satisfy
+\[
+    \operatorname{median}_i(T_{C,i}/T_{S,i}) \le 0.85,
+\]
+which means the combination is at least 15\% faster. H2 holds if the same ratio between the best combination and the stack is below 1. Both configurations must stay within the main budget. To make sure a speedup does not depend on a lucky set of prompts, we resample prompts thousands of times with a bootstrap, and the speedup must hold at the unfavorable end of the 95\% interval. The quality budget applies to the mean scores, and we report their 95\% intervals alongside them. We do not apply the interval rule to quality, because 30 prompts are too few to rule out small quality differences with confidence. In a simulation based on Quarter 1 images, our best Quarter 1 configuration would fail such a test on ImageReward more than half the time. If a hypothesis is not supported, we use the interference measurements to explain why.
 
-The five prompts from our Quarter 1 benchmark and their saved images already cover objects, spatial relationships, lettering, hands, and crowded scenes. They show that our evaluator can generate and score the paired outputs required for this project. We will expand the development set to 12 prompts and write a separate set of 30 held-out prompts, with five each for simple objects, counts, spatial relationships, lettering, hands, and crowded scenes. For example, a counting prompt can ask for exactly four yellow pears in a glass bowl. The evaluator already accepts a plain-text list of prompts, and we can produce all reference images locally. We will use two seeds for development and three for the held-out test, and generate the full-run references with the same seed and checkpoint as each comparison. Our Quarter 1 experiments showed that the evaluator, metrics, and 4-bit checkpoint run on a 16 GB M1 Pro, where our main benchmark measured about 5.20 GB of peak MLX allocation.
+\textbf{Fair timing.} We run every timed comparison on one M1 Pro and rotate the order of configurations so that the laptop heating up does not favor any one of them. We repeat a subset of timings to measure run-to-run noise. We also log full transformer passes, guidance passes, tokens per pass, disk reads, and peak memory for every run.
 
-The primary held-out evaluation has 90 prompt--seed pairs and four configurations, for 360 images. Our Quarter 1 benchmark took about 320 seconds per image for the full 50-step reference. At that rate, the 360 images would take about 32 device hours, an upper bound because the accelerated configurations run faster. We plan to reserve roughly 60 device hours for development, held-out generation, and a smaller timing repeat. Our team already has four Apple Silicon laptops with 16 GB of unified memory, two M1 Pro, one M2 Pro, and one M4 MacBook Air, which ran our Quarter 1 experiments. Because timings are not comparable across chips, all timed comparisons will run on one M1 Pro. To check whether our conclusions hold at a more typical output size, we will also rerun the full reference, the tuned fixed interval, and the adaptive policy at 1024 $\times$ 1024 on a small held-out subset of one prompt per category at one seed. Our profiling measured step time only up to 768 $\times$ 768, but extrapolating its per-token cost suggests about 15 minutes per 1024 $\times$ 1024 reference image, or a few device hours for the subset. The seven-week schedule reserves the remaining quarter for reruns, writing, and presentation.
+\subsection{Data, compute, and feasibility}
+
+This project generates its own data, so it needs no external dataset. We will expand the five Quarter 1 prompts to 12 development prompts and write 30 held-out prompts, five each for simple objects, counts, spatial relationships, lettering, hands, and crowded scenes. For example, a counting prompt can ask for exactly four yellow pears in a glass bowl. The model weights, evaluator, LPIPS, and ImageReward already run locally, and the evaluator already accepts a plain-text list of prompts. Every method in Table~\ref{tab:costs} except text trimming and adaptive refresh is already implemented. In week 1, we will add those two and check that the distilled Klein model runs in MFLUX.
+
+Our team has four 16 GB Apple Silicon laptops: two M1 Pro, one M2 Pro, and one M4 MacBook Air. Quarter 1 produced byte-identical images on the M1 Pro and M2 Pro, so we will spread untimed quality runs across these three laptops. The M4 uses a different compiled code path that may change pixels, so we use it only for development. Every timed comparison will run on one M1 Pro. Using Quarter 1 timings of about 340 seconds for \texttt{ref} and about 120 seconds for configurations that skip steps:
+\begin{itemize}
+    \item \emph{Stage 1.} About 22 settings $\times$ 24 prompt--seed pairs, or 530 images. The 11 full-steps settings take about 120 s each and the others up to about 300 s, for about 31 device hours.
+    \item \emph{Stage 2.} About 20 stack, remove-one, and search configurations $\times$ 24 pairs, or 480 images at about 110 s, for about 15 device hours.
+    \item \emph{Stage 3.} 7 configurations $\times$ 90 prompt--seed pairs, or 630 images. One seed per prompt is timed on the M1 Pro, which takes about 9 hours. The rest take about 19 device hours across laptops.
+\end{itemize}
+Including real timing of the frontier settings and repeated timings, we reserve about 90 device hours, or about 30 hours per laptop over seven weeks. The seven-week schedule leaves the last weeks of the quarter for reruns, writing, and the presentation.
+
+\subsection{Workstreams}
+
+We split the work into four workstreams, each led by one member (see the schedule).
+
+\textbf{(A) Full steps, led by Alexander.} Run the full-steps study. Implement adaptive refresh, first checking that its signal varies across prompts and seeds, since TeaCache's signal did not in Quarter 1. Tune it to match the quality of refreshing every third step, and test H4. Run part of the combination search.
+
+\textbf{(B) Text tokens and timing, led by Alan.} Implement text trimming and run the text-token study, with attention to lettering and counting prompts, where the exact wording matters most. Calibrate the cost model's time prediction on the M1 Pro, and run every timed comparison on it.
+
+\textbf{(C) Guidance, memory, and the human check, led by Brian.} Run the guidance and memory studies, including whether streaming stays free once other methods shorten computation. Build and run the blinded prompt-adherence review.
+
+\textbf{(D) Combination and analysis, led by Edward.} Write the prompts and run scripts, and build the analysis of curves, frontiers, interference, and bootstrap intervals. Run the stack, remove-one, and search, test H1--H3, and run the held-out test.
 
 \subsection{Stretch goals}
 
-The following extensions are outside the primary comparison, and we will pursue them only if time remains after it. If Klein's quality levels off at longer schedules, we may screen one additional base checkpoint that fits the Mac and continue only if more full evaluations measurably improve quality. We can also rerun our curvature, sampler, and guidance comparisons before combining any of them with adaptive refresh. Adaptive guidance would reduce $B$ on later steps. In our Quarter 1 experiments, it ran 22\% fewer transformer passes on the 50-step sampler. Finally, a lightweight drafter with target-model verification is a feasibility question. The speculative sampling method of \citet{debortoli2025accelerateddiffusionmodelsspeculative} would require a compatible stochastic sampler for our deterministic Euler pipeline, so we would first check compatibility and measure verification time and memory on a small subset.
+If time remains after the primary study, we will pursue four extensions. The first is a draft-then-refine workflow for iterating on prompts. A fast, lower-quality setting would produce drafts, and only the chosen draft would be regenerated with the best combination. We would measure time to an accepted image instead of time per image. The second is testing whether our results hold at 1024 $\times$ 1024, where text tokens are a smaller share of each pass, so trimming should save only about $1 - 4160/4608 \approx 10\%$ per step. The third is reducing image tokens with ToMA, which cut time by 13\% in Quarter 1 but lowered ImageReward from 1.47 to 1.27 \citep{lu2025toma}. The fourth is repeating the main comparisons on a second base checkpoint that fits in 16 GB.
 
 \section{Primary output}
 
-Our primary output is a technical report with the refresh algorithm, the fixed and adaptive comparisons, and the cases where each policy fails. We will show warm latency, reference similarity, prompt adherence, and peak memory together so readers can see which configuration fits their quality and hardware needs. We will show paired images and quality scores for a representative subset, and publish the per-trial benchmark data, run configurations, and reproduction commands. The report will also evaluate a combined configuration of the locked refresh policy, trimmed padding, and layer streaming, and show how much each component contributes. A small local demo will let readers try the reference and selected Taylor configuration on the same prompt and seed. We will also build a project website that summarizes the method and results for a general audience, with side-by-side image comparisons and the latency and memory tradeoffs. If adaptation misses the target, the report will identify the best fixed interval we measured and show where forecast errors or verification overhead reduced the adaptive policy's benefit.
+Our primary output is a technical report. It will present the cost model, the study of each cost, the combinations, and the held-out comparison. We will communicate the results through three figures and a table:
+\begin{itemize}
+    \item speed--quality curves for every method, one panel per cost, with the frontier and the best combination marked;
+    \item a step-by-step chart of the stack, showing how much speed and quality change as each method is added;
+    \item paired image grids for a representative subset;
+    \item a table of the speedup reached at each quality level, alone and combined, and of the best configuration under each memory limit.
+\end{itemize}
+Every generated image will be analyzed with paired statistics against \texttt{ref}. We will publish per-trial data, run manifests, and reproduction commands.
+
+Alongside the report, we will build a project website for a general audience with side-by-side image comparisons and the speed and memory tradeoffs. We will also release a small local demo that runs \texttt{ref}, the best single method, and the best combination on the same prompt and seed. If a hypothesis is not supported, the report will show where it failed, such as methods interfering, streaming becoming the bottleneck, or quality loss on specific prompt categories.
 
 \makereference
 \bibliography{reference}
