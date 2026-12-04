@@ -104,9 +104,27 @@ Step time grows about linearly with tokens, at about 4 ms per token. Peak memory
 
 Poor targets: prompt encoding, VAE decoding, and the attention dot product each take too little time. Removing 4-bit quantization would make linear layers only slightly faster and use far more memory.
 
+## M2 Pro comparison
+
+The same script was rerun on an M2 Pro (16-core GPU, 16 GB) on 3 December 2026. Raw data is in [profile-m2-pro.json](profile-m2-pro.json).
+
+| Measurement | M1 Pro | M2 Pro |
+|---|---:|---:|
+| Denoising, 50 steps (s) | 317 | 258 |
+| Share of generation time | 98.6% | 98.5% |
+| Single blocks / double blocks | 79.7% / 19.7% | 79.1% / 20.0% |
+| Linear layers | 85.0% | 83.8% |
+| Attention dot product | 7.1% | 7.1% |
+| Rotary position embedding | 3.2% | 4.0% |
+| Denoising peak (GB) | 3.21 | 3.21 |
+| Step time saved by keeping 64 text tokens | 30% | 30% |
+| 4-bit vs FP16, two largest layers | 6–13% slower | 2–11% slower |
+
+The M2 Pro is about 19% faster, but where the time goes is nearly the same on both chips.
+
 ## Limitations
 
-- Time and memory were measured on one prompt and seed, on one machine.
+- Time and memory were measured on one prompt and seed, on two machines.
 - Most time savings above are measured or estimated without checking image quality.
 - Step times varied by a few percent between identical runs, so small time differences are not meaningful.
 

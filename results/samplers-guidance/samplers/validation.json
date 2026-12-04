@@ -1,0 +1,17 @@
+{
+  "generations": 30,
+  "matched_energy_pairs": [],
+  "matched_energy_images": 0,
+  "status": "passed",
+  "checks": [
+    "complete unique trial keys",
+    "prompt identities",
+    "phase timing sums",
+    "CFG computation counters",
+    "image hashes",
+    "self-reference metrics",
+    "energy reintegration",
+    "paired energy aggregation",
+    "speedup recalculation"
+  ]
+}
