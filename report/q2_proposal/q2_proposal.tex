@@ -79,7 +79,7 @@ Our reference, \texttt{ref}, is the model as released: 50 full steps with BF16 w
 
 \subsection{Experiment}
 
-The experiment has three stages. Stages 1 and 2 use 12 development prompts at two seeds each. Stage 3 uses 30 new prompts.
+The experiment has four stages. Stages 1 and 2 use 12 development prompts at two seeds each. Stage 3 uses 30 new prompts, and Stage 4 reruns a subset of them at a higher resolution.
 
 \textbf{Stage 1: one study per cost.} Each team member owns one or two costs from Table~\ref{tab:costs}. They run every method and setting for their cost by itself, with all other methods off, and score the images against \texttt{ref}. Each study produces a speed--quality curve for every method. We keep the \emph{frontier}: the settings that no other setting beats on both speed and quality. Streaming produces the same images as keeping weights in memory, so it only needs time and memory measurements. This stage answers how much each method can save alone.
 
@@ -108,6 +108,8 @@ It is zero when the methods do not interfere and positive when the combination i
     \item the distilled Klein 4B model with 4 steps, as a point of comparison from a separately trained model \citep{bfl2026klein4b}.
 \end{enumerate}
 The distilled model makes different images from \texttt{ref} by design, so we compare it on time, ImageReward, and prompt adherence, not on LPIPS. Finally, we run the memory methods on the best combination and report the best configuration under each memory limit: no limit, 2 GB, and 1.5 GB. In Quarter 1, streaming peaked at 1.95 GB with BF16 weights and 1.30 GB with 8-bit weights. 4-bit weights stayed under 1 GB but gave LPIPS 0.31 on their own, three times the main budget, so we do not set a 1 GB limit. With Taylor forecasting every third step, 8-bit weights gave LPIPS 0.104, just outside the main budget, so the 1.5 GB limit tests whether spending the budget differently can bring 8-bit weights within it. If no configuration meets the main budget under a limit, we report the closest one and by how much it misses.
+
+\textbf{Stage 4: higher resolution.} Stages 1--3 use 512 $\times$ 512 images, but 1024 $\times$ 1024 is a more typical output size. There, $n_{\text{img}} = 4096$, so text tokens are a smaller share of each pass, and keeping 64 of them should save only about $1 - 4160/4608 \approx 10\%$ per step instead of 30\%. Our profiling measured step time only up to 768 $\times$ 768, so we will first profile \texttt{ref} at 1024 $\times$ 1024 and check that step time still grows linearly with the number of tokens, as the cost model assumes. We will then run \texttt{ref}, the best single method, and the best combination, with the settings chosen at 512 $\times$ 512, on six held-out prompts, one per category, at one seed. This shows whether the combination's advantage over the best single method holds when trimming saves less. With six pairs, we report it as a check, not a formal test.
 
 \subsection{Evaluation and success criteria}
 \label{sec:eval}
@@ -153,8 +155,9 @@ Our team has four 16 GB Apple Silicon laptops: two M1 Pro, one M2 Pro, and one M
     \item \emph{Stage 1.} About 22 settings $\times$ 24 prompt--seed pairs, or 530 images. The 11 full-steps settings take about 120 s each and the others up to about 300 s, for about 31 device hours.
     \item \emph{Stage 2.} About 20 stack, remove-one, and search configurations $\times$ 24 pairs, or 480 images at about 110 s, for about 15 device hours.
     \item \emph{Stage 3.} 7 configurations $\times$ 90 prompt--seed pairs, or 630 images. One seed per prompt is timed on the M1 Pro, which takes about 9 hours. The rest take about 19 device hours across laptops.
+    \item \emph{Stage 4.} 3 configurations $\times$ 6 prompts, or 18 images, all timed on the M1 Pro. Extrapolating our per-token cost, \texttt{ref} takes about 15 minutes per image and the faster configurations about 5, for about 3 device hours with profiling.
 \end{itemize}
-Including real timing of the frontier settings and repeated timings, we reserve about 90 device hours, or about 30 hours per laptop over seven weeks. The seven-week schedule leaves the last weeks of the quarter for reruns, writing, and the presentation.
+Including real timing of the frontier settings and repeated timings, we reserve about 95 device hours, or about 32 hours per laptop over seven weeks. The seven-week schedule leaves the last weeks of the quarter for reruns, writing, and the presentation.
 
 \subsection{Workstreams}
 
@@ -162,7 +165,7 @@ We split the work into four workstreams, each led by one member (see the schedul
 
 \textbf{(A) Full steps, led by Alexander.} Run the full-steps study. Implement adaptive refresh, first checking that its signal varies across prompts and seeds, since TeaCache's signal did not in Quarter 1. Tune it to match the quality of refreshing every third step, and test H4. Run part of the combination search.
 
-\textbf{(B) Text tokens and timing, led by Alan.} Implement text trimming and run the text-token study, with attention to lettering and counting prompts, where the exact wording matters most. Calibrate the cost model's time prediction on the M1 Pro, and run every timed comparison on it.
+\textbf{(B) Text tokens and timing, led by Alan.} Implement text trimming and run the text-token study, with attention to lettering and counting prompts, where the exact wording matters most. Calibrate the cost model's time prediction on the M1 Pro, and run every timed comparison on it. Run the 1024 $\times$ 1024 study in Stage 4.
 
 \textbf{(C) Guidance, memory, and the human check, led by Brian.} Run the guidance and memory studies, including whether streaming stays free once other methods shorten computation. Build and run the blinded prompt-adherence review.
 
@@ -170,7 +173,7 @@ We split the work into four workstreams, each led by one member (see the schedul
 
 \subsection{Stretch goals}
 
-If time remains after the primary study, we will pursue four extensions. The first is a draft-then-refine workflow for iterating on prompts. A fast, lower-quality setting would produce drafts, and only the chosen draft would be regenerated with the best combination. We would measure time to an accepted image instead of time per image. The second is testing whether our results hold at 1024 $\times$ 1024, where text tokens are a smaller share of each pass, so trimming should save only about $1 - 4160/4608 \approx 10\%$ per step. The third is reducing image tokens with ToMA, which cut time by 13\% in Quarter 1 but lowered ImageReward from 1.47 to 1.27 \citep{lu2025toma}. The fourth is repeating the main comparisons on a second base checkpoint that fits in 16 GB.
+If time remains after the primary study, we will pursue three extensions. The first is a draft-then-refine workflow for iterating on prompts. A fast, lower-quality setting would produce drafts, and only the chosen draft would be regenerated with the best combination. We would measure time to an accepted image instead of time per image. The second is reducing image tokens with ToMA, which cut time by 13\% in Quarter 1 but lowered ImageReward from 1.47 to 1.27 \citep{lu2025toma}. The third is repeating the main comparisons on a second base checkpoint that fits in 16 GB.
 
 \section{Primary output}
 

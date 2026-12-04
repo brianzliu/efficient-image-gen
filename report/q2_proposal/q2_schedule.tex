@@ -37,36 +37,32 @@ Run the text-token study, checking lettering and counting prompts. Calibrate the
 Run the memory study: streaming, 8-bit, 4-bit, and the buffer limit. Check that streaming keeps images identical. &
 Finish the full-steps curves and test H4. &
 Plot each cost's curves and frontier. Pick the best method for each cost and the frontier settings for the search. &
-Time the frontier settings from every study on the M1 Pro. \\
+Time the frontier settings from every study on the M1 Pro. Report where the cost model is off by over 10\%. \\
 \midrule
 \textbf{4}\newline Combine &
 Review frontier and combination images for prompt adherence. &
-Run half of the 12-combination search. &
+Run the 12-combination search on the untimed laptops. &
 Run the stack and remove-one configurations. Measure interference for H3. &
-Time the stack and remove-one configurations on the M1 Pro. \\
+Time the stack and remove-one configurations on the M1 Pro. Test whether run order and heat shift timings, and set the held-out run order. \\
 \midrule
 \textbf{5}\newline Choose winners &
 Run the memory methods on the best combination. Find the best configuration under each memory limit. &
-Run the other half of the search. Check the distilled model's settings on development prompts. &
+Inspect search combinations that miss the quality budget and find which full-steps setting causes the loss. Check the distilled model's settings on development prompts. &
 Pick the best combination and compare it with the stack. Freeze all winners with the mentor. &
-Time the search configurations. Start timing held-out runs, one seed per prompt. \\
+Time the search configurations. Profile \texttt{ref} at 1024 $\times$ 1024. Start timing held-out runs. \\
 \midrule
 \textbf{6}\newline Held-out test &
 Run the blinded review of held-out images with two reviewers and report agreement. &
 Run the remaining held-out seeds on the other laptops. Collect failure cases. &
 Test H1 and H2 with bootstrap intervals and summarize H3. Draft the results section. &
-Repeat a subset of timings to measure run-to-run noise. Check whether streaming became the bottleneck. \\
+Run the 1024 $\times$ 1024 subset. Repeat some timings to measure noise. Check whether streaming became the bottleneck. \\
 \midrule
 \textbf{7}\newline Deliverables &
 Build the project website with side-by-side comparisons and speed--quality curves. &
 Make paired image grids and the quality-level and memory-limit table. &
 Finish the report with the results and limitations. &
-Package the local demo, with per-trial data and reproduction commands. \\
+Write up the 1024 $\times$ 1024 results. Package the local demo, with per-trial data and reproduction commands. \\
 \bottomrule
 \end{tabularx}
-
-\medskip
-\small
-Plan for about 11 project hours per student per week. Weeks 8--10 are reserved for reruns, mentor feedback, and presentation preparation. The assignments above are proposed team responsibilities.
 
 \end{document}
