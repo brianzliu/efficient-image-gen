@@ -19,4 +19,4 @@ latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error report/q2_proposal/
 latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error report/q2_proposal/q2_schedule.tex
 ```
 
-Submit `q2_proposal.pdf` and `q2_schedule.pdf` as separate group documents. For Overleaf, upload the proposal's `q2_proposal.tex`, `reference.bib`, and `style/` directory, then select XeLaTeX. The [elevator pitch notes](q2_proposal/elevator_pitch.md) are for individual spoken practice and recordings.
+Submit `q2_proposal.pdf` and `q2_schedule.pdf` as separate group documents. For Overleaf, upload the proposal's `q2_proposal.tex`, `reference.bib`, and `style/` directory, then select XeLaTeX.
