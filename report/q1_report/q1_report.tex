@@ -247,7 +247,7 @@ In a separate BF16 streaming sweep using the same sample size, fixed intervals o
 
 At 17 full steps, our Q4 TeaCache schedule gave LPIPS 0.140 with cached residuals and 0.107 with Taylor forecasting, compared with 0.073 for the fixed Taylor interval in the same run. In a separate BF16 benchmark, RA-CFGCache with Taylor forecasting reached LPIPS 0.102 at 17 full steps, compared with 0.075 for fixed Taylor. The latter two configurations both used layer streaming. On the 50-step BF16 baseline, ToMA with 75\% of image tokens retained reduced mean time from 337 to 293 seconds and ImageReward from 1.47 to 1.27. These comparisons averaged five prompts over three seeds.
 
-The project presentation reports a 16.9\% LPIPS reduction against first-order Taylor at curvature weight 0.1, LPIPS of 0.083 for 17-step UniPC, and 22\% fewer transformer passes with adaptive guidance on the 50-step sampler \citep[slides 12--15]{takamoto2026week9}. Per-trial measurements are unavailable for these comparisons.
+The project presentation reports a 16.9\% LPIPS reduction against first-order Taylor at curvature weight 0.1 in a one-prompt screen at seed 42, LPIPS of 0.083 for 17-step UniPC, and 22\% fewer transformer passes with adaptive guidance on the 50-step sampler \citep[slides 12--15]{takamoto2026week9}. Per-trial measurements are unavailable for these comparisons.
 
 \section{Discussion}
 
