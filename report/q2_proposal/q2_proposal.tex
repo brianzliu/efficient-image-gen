@@ -49,7 +49,7 @@ Cost & Methods and settings to compare & Quarter 1 evidence \\
 Full steps ($N_{\text{full}}$) & Taylor forecasting refreshed every 2, 3, 4, or 5 steps; damped second-order Taylor; adaptive refresh (new); UniPC with 17 or 25 steps; SpeCa-style verification & Taylor every 2, 3, or 4 steps: $2.1$, $2.9$, or $3.7\times$ faster, LPIPS 0.032, 0.075, or 0.101 \\
 Guidance passes ($B$) & Limited-interval guidance at three cutoffs; adaptive guidance at two thresholds & Cutoff at $\sigma = 0.84$ skips 24 of 100 passes; quality not yet scored against BF16 \\
 Text tokens ($n_{\text{txt}}$) & Keep 128 or 64 tokens, or trim to each prompt's length & Keeping 64: 30\% faster per step, quality unmeasured \\
-Memory & Layer streaming; 8-bit and 4-bit weights; MLX buffer limit & Streaming: peak 10.77 $\to$ 1.95 GB with identical images and no slowdown \\
+Memory & Layer streaming; 8-bit and 4-bit weights; MLX buffer limit & Streaming: peak 10.77 $\to$ 1.95 GB with BF16 Taylor; identical images and no slowdown with 4-bit weights \\
 \bottomrule
 \end{tabular}
 \caption{The four costs, the methods we will compare for each, and their Quarter 1 results. LPIPS measures how different an image looks from the full-quality image (lower is closer).}
@@ -81,7 +81,7 @@ Our reference, \texttt{ref}, is the model as released: 50 full steps with BF16 w
 
 The experiment has four stages. Stages 1 and 2 use 12 development prompts at two seeds each. Stage 3 uses 30 new prompts, and Stage 4 reruns a subset of them at a higher resolution.
 
-\textbf{Stage 1: one study per cost.} Each team member owns one or two costs from Table~\ref{tab:costs}. They run every method and setting for their cost by itself, with all other methods off, and score the images against \texttt{ref}. Each study produces a speed--quality curve for every method. We keep the \emph{frontier}: the settings that no other setting outperforms on both speed and quality. Streaming produces the same images as keeping weights in memory, so it only needs time and memory measurements. This stage answers how much each method can save alone.
+\textbf{Stage 1: one study per cost.} One team member owns each cost in Table~\ref{tab:costs} and runs every method and setting for that cost by itself, with all other methods off, and score the images against \texttt{ref}. Each study produces a speed--quality curve for every method. We keep the \emph{frontier}: the settings that no other setting outperforms on both speed and quality. Streaming produced the same images as resident weights with 4-bit weights in Quarter 1, so once we confirm this for BF16, it only needs time and memory measurements. This stage answers how much each method can save alone.
 
 \textbf{Stage 2: combine.} Stage 2 has three parts.
 \begin{enumerate}
