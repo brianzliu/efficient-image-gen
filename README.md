@@ -13,7 +13,7 @@ Start with [setup](#1-set-up-the-environments) and use the recipe for the result
 | Report §3.1, Table 1 and Figures 1–2 | [Eight-configuration feature-reuse pilot](#3-reproduce-the-report-pilot) | [Pilot report, all 40 images, and raw data](reports/klein-ablation-pilot/README.md) |
 | Week 9 slides 7–11 | [Six-method Q4 comparison](#week-9-acceleration-comparison) | [Week 9 table, fox image grid, and run metadata](results/week-9/README.md) |
 | Week 9 slides 12–13 | [Taylor curvature-damping screen](#second-order-forecasting-and-curvature-damping) | Preliminary one-prompt result in the slides |
-| Week 9 slides 14–15 | [Samplers and guidance](#sampler-and-guidance-experiments), [M2 Pro chip profiling](#profiling-a-chip) | [M2 Pro profile](results/chips/apple-m2-pro-16gpu-16gb.json) |
+| Week 9 slides 14–15 | [Samplers and guidance](#sampler-and-guidance-experiments), [M2 Pro chip profiling](#profiling-a-chip) | [Sampler and guidance runs](results/samplers-guidance/README.md), [M2 Pro profile](results/chips/apple-m2-pro-16gpu-16gb.json) |
 | Week 9 slide 5 | [Profiling, streaming, weight formats, TeaCache, ToMA, and RA-CFGCache](results/README.md) | [Study notes and per-image CSVs](results/README.md) |
 
 The report pilot and Week 9 comparison were separate M1 Pro runs. Both use five prompts and seed 42, but each has its own timings and reference images. Compare methods against the baseline in the same run. The recipes use the current code and saved run settings. Package revisions, hardware, and thermal conditions can affect timing and image output.
@@ -266,7 +266,7 @@ With `--profile blocks`, the evaluator replays the first selected prompt and see
 
 These extensions are separate from the initial pilot. Configuration names accept one sampler suffix (`+euler`, `+dpmpp2m`, or `+unipc`) and one guidance suffix (`+cfg`, `+interval-HIGH-LOW`, or `+ag-T`). Without suffixes, configurations use Euler and plain CFG. See [PLAN.md](PLAN.md#samplers-and-guidance) for implementation details.
 
-The slide 15 sampler comparison includes Euler, DPM-Solver++ 2M, UniPC, and the Taylor–UniPC combination. The saved per-trial artifacts for the sampler and guidance figures are unavailable in this checkout. These recipes use the five benchmark prompts and seed 42.
+The slide 15 sampler comparison includes Euler, DPM-Solver++ 2M, UniPC, and the Taylor–UniPC combination. The [saved M2 Pro runs](results/samplers-guidance/README.md) contain the per-trial data for both comparisons. These recipes use the five benchmark prompts and seed 42.
 
 ```sh
 .venv/bin/python scripts/evaluate-klein.py --out outputs/exp-samplers --no-baseline-cache \
